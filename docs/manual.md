@@ -4,17 +4,19 @@
 
 Load a video on P1, P2 or P3. The timecode under a player is that of its first picture. Change it to match your source.
 
-**Black tape...** makes a tape for the recorder, black with timecode. Choose drop-frame or non-drop timecode to match the editor's own setting (INIT, MENU 1, FRAME CONTROL MODE).
+**Black tape...** makes a tape for the recorder, black with timecode. Choose drop-frame or non-drop timecode to match the editor's own setting (INIT, MENU 1, FRAME CONTROL MODE). A capital D or N on the recorder's line means the two differ.
 
 **Tape** shows what is on the tape, and **PGM** what would be recorded. **Undo rec** takes the last recording off again.
 
 Only what the record deck records goes on the tape. Previews, and edits that are only stored in the EDL, do not. Sound is recorded only from decks at play speed, and wipes are recorded as dissolves.
 
-**File > Save Project** keeps the tape, the loaded media and the mixer. The EDL stays in the editor's own memory.
+**File > Save Project** keeps the tape, the loaded media and the mixer. It refers to your video files where they are, so don't move them. The EDL stays in the editor's own memory.
+
+**Export...** makes a ProRes 422 HQ file with A1-A4 as separate tracks, or H.264 in stereo with A1 and A3 on the left, A2 and A4 on the right.
 
 ## Editing
 
-- **Transport:** select a deck (R or P1-P6), then PLAY, STOP, STILL, FF, REW, SLOW or the search dial.
+- **Transport:** select a deck (R or P1-P6), then PLAY, STOP, STILL, FF, REW, SLOW or the search dial. Clicking a picture selects its deck.
 - **Go to a timecode:** type it, press **SET IN**, then **GO TO**.
 - **Mark an edit:** press **MARK IN** and **MARK OUT**, or type a timecode and press **SET IN** or **SET OUT**. Then choose CUT, DISS or WIPE.
 - **Preview and record:** **PREVIEW** rehearses the edit, **CTRL+REC** records it and **ALL STOP** aborts.
@@ -45,7 +47,17 @@ A second event on the key takes it off again. **BS** and **FS** step through the
 
 ## GPI
 
-GPI events in an edit, and TEST FIRE in GPI mode, fire the editor's four GPI outputs. They trigger the MAXINE! emulator on the same computer: GPI-0 is MAXINE input 1, GPI-1 is input 2, and so on.
+GPI events in an edit, and TEST FIRE in GPI mode, fire the editor's four GPI outputs. They trigger the MAXINE! emulator on the same computer, so a title can play at a set point in an edit. GPI-0 is MAXINE input 1, GPI-1 is input 2, and so on.
+
+To trigger something else, listen for UDP on 127.0.0.1, port 49100. Each pulse is one datagram with the text `gpi 1` to `gpi 4`.
+
+When you start the emulator with `npm start`, these options change where the pulses go. Put them after `--`, for example `npm start -- --gpi-udp 192.168.1.20:49100`.
+
+| Option | |
+|---|---|
+| `--gpi-udp HOST:PORT` | Send to another IP address |
+| `--gpi-base N` | Number the first output N instead of 1 |
+| `--no-gpi-udp` | Send nothing |
 
 ## Keyboard
 
@@ -75,7 +87,59 @@ Press **JOG**, **SHTL** or **DMC**, then drag the dial or scroll over it. In shu
 
 ## Screen Colors
 
-**Palette** edits the editor's 16 colors. Pick your own or load a preset, then press **Inject into SRAM** to apply them. INIT > LAYOUT sets which color each part of the screen uses.
+**Palette** edits the editor's 16 colors. Pick your own or load a preset, then press **Inject into SRAM** to apply them.
+
+INIT > LAYOUT sets which color each part of the screen uses. Color 0 draws the frame lines, and color 8 is the background.
+
+## Remote Control
+
+Scripts and other programs can run the decks, the switcher and the mixer over HTTP while the emulator is running. It answers only on the same computer, at `http://127.0.0.1:8090`. The desktop app takes the next free port, up to 8099, when 8090 is in use.
+
+```sh
+curl http://127.0.0.1:8090/devices                              # the state of every device, as JSON
+curl -d "play" http://127.0.0.1:8090/devices/B                  # play P1
+curl -d "cue 108000" http://127.0.0.1:8090/devices/B            # cue P1 to 01:00:00:00
+curl -d "pgm 3" http://127.0.0.1:8090/devices/E                 # put P2 on the M/E
+```
+
+| Port | Device | Commands |
+|---|---|---|
+| A | R | `play`, `stop`, `still`, `ff`, `rew`, `rec`, `cue FRAME`, `goto FRAME`, `eject`, `load` |
+| B, C, D | P1, P2, P3 | The same |
+| E | Switcher | `pgm N`, `pst N`, `cut`, `auto FRAMES`, `trans cut`, `trans mix`, `trans wipe`, `rate FRAMES` |
+| F | Audio mixer | `fader TRACK DB`, `mute TRACK 1`, `mute TRACK 0` |
+
+- `cue` winds the tape there, and `goto` jumps. Positions are frame counts from 00:00:00:00. 01:00:00:00 is frame 108000 in non-drop timecode and 107892 in drop-frame.
+- `pst` is the PVW bus.
+- Crosspoints are 1 for R, 2-4 for P1-P3, 8 for AX1, 9 for AX2 and 10 for black.
+- A fader at -90 is off. The desktop app's own faders don't move with remote changes.
+
+Two more addresses work the editor itself:
+
+```sh
+curl -d "+20" http://127.0.0.1:8090/dial                        # turn the search dial; a minus turns it back
+curl http://127.0.0.1:8090/palette                              # the 16 colors, as 6-bit red, green and blue
+```
+
+Post 48 numbers, 0-63, to `/palette` to set the colors.
+
+How the editor itself talks to its devices is in [RS-422 protocols](rs422-idc.md).
+
+## The Editor's Memory
+
+The setup, device assignment, palette and EDL are kept between sessions, as in the real machine's battery-backed memory.
+
+| | Where |
+|---|---|
+| Desktop app, Mac | `~/Library/Application Support/BVE-9100/machine` |
+| `npm start` | `work/run/sram.bin` in the repository |
+| Browser | In that browser. **Reset...** starts over |
+
+To start over with a new machine, quit and delete `sram.bin`. This erases the EDL.
+
+The desktop app keeps copies of the last ten memories in `backups`, in the same folder. To go back to one, quit and put it in place of `sram.bin`.
+
+The floppy disks are new at every start, so an EDL saved to floppy is gone after you quit.
 
 ## Assigning the Decks
 

@@ -68,20 +68,7 @@ kernel symbol names (`--syms work/raw/rmsbdy.abs`), `--tp HEX` tracepoints, `--t
 you stop it with Ctrl-C. Delete that file to start from a new machine (`web/defaults/sram.bin`), the same as in the desktop app
 and the web version.
 
-Each GPI pulse goes as a `gpi N` UDP datagram to 127.0.0.1:49100. `--gpi-udp HOST:PORT` sends to another target, `--gpi-base N`
-changes the first input number and `--no-gpi-udp` turns it off.
-
-### Control over HTTP
-
-```sh
-curl http://127.0.0.1:8090/devices                               # state of every deck and the switcher
-curl -X POST -d play  http://127.0.0.1:8090/devices/B            # put P1 (port B) in play
-curl -X POST -d "cue 108000" http://127.0.0.1:8090/devices/B     # cue to frame 108000 (01:00:00:00)
-curl -X POST -d "pgm 3" http://127.0.0.1:8090/devices/E          # switcher: crosspoint 3 to program
-curl -X POST -d +20   http://127.0.0.1:8090/dial                 # turn the search dial
-curl http://127.0.0.1:8090/palette                               # VDU color palette (16 x 6-bit r g b)
-curl -X POST -d "63 63 63  63 0 0 ..." http://127.0.0.1:8090/palette   # inject 48 values into SRAM
-```
+GPI options and control over HTTP are in `docs/manual.md`.
 
 ## Web version
 

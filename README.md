@@ -32,7 +32,7 @@ The apps aren't signed, so the first start needs your permission:
 4. Press **PREVIEW** to rehearse the edit and **CTRL+REC** to record it.
 5. Press **Export...** to save the tape as a file.
 
-The [manual](docs/manual.md) covers the keyboard, AUTO REC, switcher and mixer events, keying and screen colors.
+The [manual](docs/manual.md) covers the keyboard, AUTO REC, switcher and mixer events, keying, GPI and remote control.
 
 ## Build it
 
@@ -52,7 +52,7 @@ npm run app                    # the desktop app
 ## More
 
 - [Manual](docs/manual.md)
-- [Development notes](docs/development.md): how the emulator works, the web version, packaging, and control over HTTP
+- [Development notes](docs/development.md): how the emulator works, the web version and packaging
 - Reverse-engineered [hardware](docs/hardware.md), [RS-422 protocols](docs/rs422-idc.md), [firmware](docs/firmware.md) and [keyboard codes](docs/keyboard-codes.md)
 
 This is an independent preservation project, not affiliated with Sony.
