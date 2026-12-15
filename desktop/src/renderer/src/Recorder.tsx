@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { toTimecode } from '@shared/timecode'
+import type { Monitoring } from '@shared/monitor'
 import type { Deck, EmulatorState } from '@shared/types'
 import BlackTape from './BlackTape'
 import { recordTape, useRecordTape } from './recordTape'
 import { program, PROGRAM_HEIGHT, PROGRAM_WIDTH } from './program'
 import { isSelected, select } from './select'
-import { sound } from './sound'
 import { tapePlayer } from './tapePlayer'
 import TapeStrip from './TapeStrip'
 import styles from './Monitor.module.css'
@@ -25,28 +25,17 @@ interface Props {
 /** The switcher's program, which is what the recorder records, or the tape (program.ts). */
 export default function Recorder({ state, blacking, onBlacking, send }: Props): JSX.Element {
   const { tape } = useRecordTape()
-  const [showing, setShowing] = useState<'program' | 'tape'>('program')
+  const [showing, setShown] = useState(program.monitoring)
+  const setShowing = (what: Monitoring): void => program.show(what)
   const canvas = useRef<HTMLCanvasElement>(null)
   const recorder = state.devices.find((d): d is Deck => d.kind === 'vtr' && d.port === 'A')
   useEffect(() => {
     const c = canvas.current!.getContext('2d', { alpha: false })!
     return program.onFrame((picture) => c.drawImage(picture, 0, 0))
   }, [])
-  useEffect(() => {
-    program.showing = showing
-    return () => {
-      program.showing = 'program'
-    }
-  }, [showing])
+  useEffect(() => program.onShowing(setShown), [])
 
   const recording = recorder?.rec.now ?? 0
-  useEffect(() => {
-    sound.listen(showing)
-    return () => sound.listen('program')
-  }, [showing])
-  useEffect(() => {
-    if (recording) setShowing('program')
-  }, [recording > 0])
   const missing = [...tapePlayer.missing.values()]
   return (
     <section className={recording ? styles.recording : styles.recorder} data-viewer="R" data-selected={isSelected(state, 'R')} aria-label="Recorder">
@@ -73,7 +62,7 @@ export default function Recorder({ state, blacking, onBlacking, send }: Props): 
         <span className={ui.spacer} />
         <span className={styles.choice} role="group" aria-label="Recorder monitor">
           {(['program', 'tape'] as const).map((what) => (
-            <button key={what} aria-pressed={showing === what} title={what === 'program' ? 'Watch what would be recorded' : 'Watch the record tape'} onClick={() => setShowing(what)}>{what === 'program' ? 'PGM' : 'Tape'}</button>
+            <button key={what} aria-pressed={showing === what} title={what === 'program' ? 'Watch what would be recorded. It goes here by itself for an edit or a preview, or a new source' : 'Watch the record tape. It goes here by itself while the recorder records'} onClick={() => setShowing(what)}>{what === 'program' ? 'PGM' : 'Tape'}</button>
           ))}
         </span>
       </div>

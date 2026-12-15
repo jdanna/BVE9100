@@ -1,8 +1,10 @@
 import { BARS_CROSSPOINT, CROSSPOINT_PORTS, LIVE_CROSSPOINT, progressNow, rampNow } from '@shared/mix'
+import { AutoMonitor, type MonitorCues, monitorCues, type Monitoring, monitorSources } from '@shared/monitor'
 import type { EmulatorState, Switcher } from '@shared/types'
 import { barsPicture } from './barsPicture'
 import { liveKey } from './liveKey'
 import { reels } from './reels'
+import { sound } from './sound'
 import { tapePlayer } from './tapePlayer'
 
 export const PROGRAM_WIDTH = 1280
@@ -27,14 +29,18 @@ function draw(c: CanvasRenderingContext2D, crosspoint: number, alpha: number): v
 
 /**
  * What the recorder's monitor shows: the switcher's program, which is what the recorder records, or the tape. Wipes are
- * shown as dissolves. The recorder draws it, and so does the DeckLink output, which plays it while the recorder is hidden
- * too. It is drawn once for each screen refresh while anything wants it.
+ * shown as dissolves. It goes from one to the other by itself, by what the editor does (shared/monitor.ts), and by the
+ * recorder's PGM and Tape buttons, its transport and its tape strip. The loudspeakers follow it. The recorder draws it, and
+ * so does the DeckLink output, which plays it while the recorder is hidden too. It is drawn once for each screen refresh
+ * while anything wants it.
  */
 class Program {
   readonly canvas = document.createElement('canvas')
   private c: CanvasRenderingContext2D
-  /** set by the recorder's PGM and Tape buttons; PGM while it is hidden */
-  showing: 'program' | 'tape' = 'program'
+  private showing: Monitoring = 'program'
+  private showingListeners = new Set<(showing: Monitoring) => void>()
+  private cues: MonitorCues | null = null
+  private auto = new AutoMonitor()
   private switcher: Switcher | undefined
   private at = Date.now()
   private listeners = new Set<(canvas: HTMLCanvasElement) => void>()
@@ -51,6 +57,33 @@ class Program {
   update(state: EmulatorState): void {
     this.switcher = state.devices.find((d): d is Switcher => d.kind === 'switcher')
     this.at = state.at
+    const cues = monitorCues(state)
+    const auto = this.auto.next(cues, Date.now())
+    this.cues = cues
+    if (auto) this.show(auto)
+    else this.listen()
+  }
+
+  get monitoring(): Monitoring {
+    return this.showing
+  }
+
+  show(what: Monitoring): void {
+    if (what !== this.showing) {
+      this.showing = what
+      for (const listener of this.showingListeners) listener(what)
+    }
+    this.listen()
+  }
+
+  /** Calls `listener` when the monitor goes to the program or the tape */
+  onShowing(listener: (showing: Monitoring) => void): () => void {
+    this.showingListeners.add(listener)
+    return () => this.showingListeners.delete(listener)
+  }
+
+  private listen(): void {
+    sound.listen(monitorSources(this.showing, this.cues?.recording ?? 0).sound)
   }
 
   /** Calls `listener` with each new picture */
@@ -87,7 +120,7 @@ class Program {
   private compose(): void {
     const { c, switcher, at } = this
     const [WIDTH, HEIGHT] = [PROGRAM_WIDTH, PROGRAM_HEIGHT]
-    if (this.showing === 'tape') return draw(c, 1, 1)
+    if (monitorSources(this.showing, this.cues?.recording ?? 0).picture === 'tape') return draw(c, 1, 1)
     draw(c, switcher?.pgm ?? 0, 1)
     if (switcher?.in_transition) draw(c, switcher.take.to, progressNow(switcher.progress, switcher.take.frames, Date.now() - at))
     const age = Date.now() - at

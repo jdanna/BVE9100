@@ -146,6 +146,9 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   export.test.ts` checks every frame and sample of a tape made of numbered pictures.
 * `src/renderer/src/program.ts` composes what the recorder's monitor shows (PGM or Tape) on a 1280x720 canvas, once for each
   screen refresh while anything wants it: the recorder, and the DeckLink output, which plays it while the recorder is hidden too.
+  `src/shared/monitor.ts` switches it by itself from the editor's state: PGM for an edit, a preview or a new source, Tape
+  when the recorder records (E-E: the program on the tracks it records). Source and switcher changes during an edit, and for
+  1.5 s after it, are the editor's own and do not count. It also chooses what the loudspeakers have.
 * DeckLink output: `src/main/decklink.ts` runs `bve-decklink` (`src/decklink/bve_decklink.cpp`, built by CMake beside the
   emulator), which plays NTSC 525i59.94, 8-bit 4:2:2, by the Desktop Video SDK's scheduled playback. `decklinkFeed.ts` sends it
   `program.ts`'s picture at 30000/1001 a second as 720x486 RGBA, framed by `src/shared/decklink.ts`. Its stdin takes packets

@@ -6,7 +6,7 @@ Load a video on P1, P2 or P3. The timecode under a player is that of its first p
 
 **Black tape...** makes a tape for the recorder, black with timecode. Choose drop-frame or non-drop timecode to match the editor's own setting (INIT, MENU 1, FRAME CONTROL MODE). A capital D or N on the recorder's line means the two differ.
 
-**Tape** shows what is on the tape, and **PGM** what would be recorded. **Undo rec** takes the last recording off again.
+**Tape** shows what is on the tape, and **PGM** what would be recorded. The recorder's monitor changes by itself, as in an edit suite: to **PGM** when you choose a source or the editor starts an edit or a preview, and to **Tape** when the recorder starts to record. It stays on **Tape** after the recording, so you see what went on the tape. While the recorder records, **Tape** shows what goes on the tape: the program on the tracks it records, and the tape on the others. The two buttons, the recorder's transport and its tape strip still change it at any time. **Undo rec** takes the last recording off again.
 
 Only what the record deck records goes on the tape. Previews, and edits that are only stored in the EDL, do not. Sound is recorded only from decks at play speed, and wipes are recorded as dissolves.
 
@@ -53,7 +53,7 @@ A Blackmagic DeckLink card can play what the recorder's monitor shows, to a real
 2. Choose the card under **Device**. **Off** stops the output.
 3. Choose how the 16:9 picture fills the 4:3 NTSC frame under **Picture**: the middle of it, which the MAXINE! fills exactly; all of it, letterboxed; or all of it squeezed, for a 16:9 monitor.
 
-The card plays NTSC 525i59.94, 8-bit 4:2:2, without sound. It follows the recorder's **PGM** and **Tape** buttons, and plays PGM while the recorder is hidden. The light on the button is green while the card plays, and amber after an error. The app chooses the same card again the next time it starts. **Refresh** lists the cards again after you connect one.
+The card plays NTSC 525i59.94, 8-bit 4:2:2, without sound. It plays what the recorder's monitor shows, **PGM** or **Tape**, also while the recorder is hidden. The light on the button is green while the card plays, and amber after an error. The app chooses the same card again the next time it starts. **Refresh** lists the cards again after you connect one.
 
 ## GPI
 
