@@ -132,6 +132,8 @@ The setup, device assignment, palette and EDL are kept between sessions, as in t
 | | Where |
 |---|---|
 | Desktop app, Mac | `~/Library/Application Support/BVE-9100/machine` |
+| Desktop app, Windows | `%APPDATA%\BVE-9100\machine` |
+| Desktop app, Linux | `~/.config/BVE-9100/machine` |
 | `npm start` | `work/run/sram.bin` in the repository |
 | Browser | In that browser. **Reset...** starts over |
 

@@ -1,3 +1,7 @@
+## 1.3.2
+- Windows: an installer
+- Linux: one AppImage with everything inside, which needs no sandbox and shows the app's icon in the dock and menu
+
 ## 1.3.1
 - Desktop: viewers at the top right, 2×2 or one at a time, with the switcher and mixer below them
 - Desktop: switcher panel in the style of the Sony DVS-2000

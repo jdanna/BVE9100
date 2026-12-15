@@ -2,7 +2,7 @@
 // Starts a packaged desktop app with a new machine, waits for the editor to come up, cues a deck with its keys, takes a
 // picture and quits it: node scripts/headless/app-smoke.mjs <the app's program> <picture.png>
 // Its window is a real one. For a machine nobody is at (.github/workflows/package.yml).
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +12,7 @@ const PORT = 8190, DEBUG = 9557
 const ROOT = join(import.meta.dirname, '../..')
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 const dir = mkdtempSync(join(tmpdir(), 'bve 9100 ü-')) // folders can have any name
-const app = spawn(program, [`--remote-debugging-port=${DEBUG}`, ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [])],
+const app = spawn(program, [`--remote-debugging-port=${DEBUG}`],
   { env: { ...process.env, BVE_PORT: String(PORT), BVE_KEY_PORT: '49191', BVE_USER_DATA: dir }, stdio: 'inherit' })
 let exited = false
 app.once('exit', (code) => (exited = true, console.log(`the app exited (${code})`)))
@@ -49,6 +49,15 @@ try {
   const wire = new Function(`return {${/const WIRE = \{([\s\S]*?)\n\};/.exec(readFileSync(join(ROOT, 'ui/index.html'), 'utf8'))[1]}}`)()
   for (const key of ['P1', 'PLAY']) { await fetch(`http://127.0.0.1:${PORT}/key`, { method: 'POST', body: wire[key] }); await sleep(500) }
   await until('P1 playing', 10, async () => (await emulator('/devices')).some((d) => d.port === 'B' && d.mode === 'play'))
+  if (process.platform === 'linux') {
+    // what the desktop shows for it: the window's name for the menu entry, and its icon
+    const id = /(0x[0-9a-f]+) "BVE-9100": \("bve-9100" "bve-9100"\)/.exec(execFileSync('xwininfo', ['-root', '-tree'], { encoding: 'utf8' }))?.[1]
+    if (!id) throw new Error('The window does not have the name that its menu entry gives')
+    const icon = execFileSync('xprop', ['-len', '100000000', '-id', id, '_NET_WM_ICON'], { encoding: 'utf8', maxBuffer: 1 << 28 })
+    const size = /Icon \(512 x 512\)/.exec(icon)?.[0]
+    if (!size) throw new Error(`The window does not have its icon: ${icon.slice(0, 200)}`)
+    console.log(`window ${id}, ${size}`)
+  }
   const shot = await send('Page.captureScreenshot', { format: 'png' })
   writeFileSync(picture, Buffer.from(shot.result.data, 'base64'))
   void send('Runtime.evaluate', { expression: 'window.close()' })

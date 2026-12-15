@@ -22,7 +22,8 @@ Runs the original software of the **Sony BVE-9100** edit controller, with virtua
 The apps aren't signed, so the first start needs your permission:
 
 - **Mac:** try to open the app, then System Settings > Privacy & Security > Open Anyway.
-- **Windows:** More info > Run anyway.
+- **Windows:** run the installer, then More info > Run anyway.
+- **Linux:** make the AppImage executable (`chmod +x`), then open it. It needs nothing else installed.
 
 ## Make your first edit
 

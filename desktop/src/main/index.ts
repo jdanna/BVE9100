@@ -5,6 +5,7 @@ import type { ExportOptions, Project, RecordTape, Section, Settings, TapeCommand
 import { Emulator, type Places } from './emulator'
 import { Export } from './exporter'
 import { KeyFeed } from './keyFeed'
+import { addToMenu } from './linuxMenu'
 import { MEDIA_EXTENSIONS, MediaFiles, registerMediaScheme } from './media'
 
 const APP_NAME = 'BVE-9100'
@@ -25,6 +26,7 @@ const PLACES: Places = app.isPackaged
       binary: join(root, `build/bve9100${EXE}`), ui: join(root, 'ui'), boot: join(root, 'work/raw/rms.abs'), diskA: join(root, 'work/sys1.img'), diskB: join(root, 'work/sys2.img'),
       memory: join(root, 'web/defaults/sram.bin'), run: join(root, 'work/run')
     }
+const ICON = process.platform === 'linux' && app.isPackaged ? { icon: join(process.resourcesPath, 'icon.png') } : {} // the others have it in the program
 const DEFAULTS: Settings = {
   sections: { players: true, recorder: true, switcher: true, mixer: true, display: true, keyboard: true, log: false },
   keyboard: 'full',
@@ -88,7 +90,7 @@ function createWindow(): void {
     minHeight: 640,
     backgroundColor: '#1a1a1a',
     title: APP_NAME,
-    ...(process.platform === 'linux' ? { icon: join(process.resourcesPath, 'icon.png') } : {}),
+    ...ICON,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     show: false,
     // the players and the mixer go on while other windows cover this one
@@ -113,7 +115,7 @@ function createWindow(): void {
   // Only the viewers' window, which the page opens and fills itself (Viewers.tsx)
   win.webContents.setWindowOpenHandler(({ url, frameName }) =>
     url === 'about:blank' && frameName === 'viewers'
-      ? { action: 'allow', overrideBrowserWindowOptions: { ...windowBounds('viewers.json', { width: 1120, height: 800 }, { width: 480, height: 360 }), minWidth: 480, minHeight: 360, backgroundColor: '#1a1a1a', title: `${APP_NAME} viewers`, titleBarStyle: 'default', show: true } }
+      ? { action: 'allow', overrideBrowserWindowOptions: { ...ICON, ...windowBounds('viewers.json', { width: 1120, height: 800 }, { width: 480, height: 360 }), minWidth: 480, minHeight: 360, backgroundColor: '#1a1a1a', title: `${APP_NAME} viewers`, titleBarStyle: 'default', show: true } }
       : { action: 'deny' })
   win.webContents.on('did-create-window', (child) => {
     viewers = child
@@ -266,6 +268,7 @@ else {
     if (win?.isMinimized()) win.restore()
     win?.focus()
   })
+  if (ICON.icon) addToMenu(ICON.icon)
   app.whenReady().then(createWindow)
 }
 app.on('will-quit', () => {

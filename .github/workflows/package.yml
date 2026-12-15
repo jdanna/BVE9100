@@ -1,5 +1,7 @@
 # Makes the desktop app for macOS, Windows and Linux, runs its tests with the ffmpeg that goes into it, starts each one and
 # takes a picture of it. The packages and pictures are the run's artifacts; nothing is released by itself.
+# ffmpeg takes most of the time and is cached. A branch can use main's cache but not another branch's: after a change to
+# scripts/build-ffmpeg.sh, start this by hand on main once.
 name: Package the desktop app
 on:
   workflow_dispatch:
@@ -33,16 +35,22 @@ jobs:
           msystem: UCRT64
           install: git make diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib
       - if: matrix.name == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y nasm zlib1g-dev pkg-config xvfb libgtk-3-0 libnss3 libasound2
-      - uses: actions/cache@v4
+        run: sudo apt-get update && sudo apt-get install -y nasm zlib1g-dev pkg-config xvfb x11-utils patchelf squashfs-tools libglib2.0-bin libgtk-3-0 libnss3 libasound2 libnotify4 libpulse0 libpci3 libxcursor1 libxss1 libxtst6 libgbm1
+      - uses: actions/cache/restore@v4
+        id: ffmpeg
         with:
           path: build-ffmpeg/bin
           key: ffmpeg-${{ matrix.os }}-${{ hashFiles('scripts/build-ffmpeg.sh') }}
       - name: Emulator and ffmpeg
         run: |
-          cmake -S . -B build-app -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+          cmake -S . -B build-app -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 ${{ matrix.name == 'linux' && '-DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"' || '' }}
           cmake --build build-app -j 4 --target bve9100
           bash scripts/build-ffmpeg.sh
+      - uses: actions/cache/save@v4 # now, as a later step can fail
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        with:
+          path: build-ffmpeg/bin
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
       - run: npm ci --prefix desktop
         shell: bash
       - run: npm --prefix desktop run typecheck
@@ -52,25 +60,40 @@ jobs:
         run: PATH="$PWD/build-ffmpeg/bin:$PATH" npm --prefix desktop test
       - run: node scripts/package-app.mjs --no-native
         shell: bash
-      - name: Start it
+      - name: Start it (Mac)
+        if: matrix.name == 'mac'
         shell: bash
         timeout-minutes: 8
+        run: node scripts/headless/app-smoke.mjs desktop/dist/BVE-9100-darwin-arm64/BVE-9100.app/Contents/MacOS/BVE-9100 desktop/dist/mac.png
+      - name: Install it, start it, update it and remove it (Windows)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        timeout-minutes: 12
         run: |
-          case ${{ matrix.name }} in
-            mac) node scripts/headless/app-smoke.mjs desktop/dist/BVE-9100-darwin-arm64/BVE-9100.app/Contents/MacOS/BVE-9100 desktop/dist/mac.png ;;
-            linux)
-              sudo apt-get install -y ./desktop/dist/*.deb
-              xvfb-run -a -s '-screen 0 1600x1100x24' node scripts/headless/app-smoke.mjs /opt/BVE-9100/bve-9100 desktop/dist/linux.png ;;
-            windows) node scripts/headless/app-smoke.mjs desktop/dist/BVE-9100/BVE-9100.exe desktop/dist/windows.png ;;
-          esac
+          $setup = (Get-Item desktop/dist/*-setup.exe).FullName
+          $app = "$env:LOCALAPPDATA\Programs\BVE-9100"
+          foreach ($time in 'new', 'update') {
+            $p = Start-Process $setup /S -Wait -PassThru
+            if ($p.ExitCode -ne 0 -or !(Test-Path "$app\BVE-9100.exe")) { throw "install ($time): $($p.ExitCode)" }
+          }
+          if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\BVE-9100.lnk")) { throw 'not in the Start menu' }
+          node scripts/headless/app-smoke.mjs "$app\BVE-9100.exe" desktop/dist/windows.png
+          if ($LASTEXITCODE -ne 0) { throw 'it does not work' }
+          Start-Process "$app\Uninstall.exe" /S -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path $app); $i++) { Start-Sleep 1 }
+          if (Test-Path $app) { throw 'not removed' }
+      - name: Start it, here and on systems with nothing installed (Linux)
+        if: matrix.name == 'linux'
+        shell: bash
+        timeout-minutes: 25
+        run: scripts/headless/appimage-smoke.sh desktop/dist/*.AppImage desktop/dist
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
           path: |
             desktop/dist/*.dmg
-            desktop/dist/*.zip
-            desktop/dist/*.deb
-            desktop/dist/*.tar.gz
+            desktop/dist/*-setup.exe
+            desktop/dist/*.AppImage
             desktop/dist/*.png
           compression-level: 0

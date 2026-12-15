@@ -1,0 +1,7 @@
+#!/bin/sh
+# The system's xdg-open, without this AppImage's settings
+PATH=$BVE_HOST_PATH
+LD_LIBRARY_PATH=$BVE_HOST_LIBRARIES
+[ -n "$LD_LIBRARY_PATH" ] || unset LD_LIBRARY_PATH
+unset GSETTINGS_SCHEMA_DIR GIO_MODULE_DIR BVE_HOST_PATH BVE_HOST_LIBRARIES
+exec xdg-open "$@"

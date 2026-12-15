@@ -2,8 +2,8 @@
 // Makes the desktop app for the system this runs on, in desktop/dist:
 //
 //   macOS     BVE-9100-<version>-mac-arm64.dmg (Apple Silicon)
-//   Windows   BVE-9100-<version>-windows-x64.zip
-//   Linux     BVE-9100-<version>-linux-x64.deb and .tar.gz
+//   Windows   BVE-9100-<version>-windows-x64-setup.exe, an installer (scripts/package/windows.nsi)
+//   Linux     BVE-9100-<version>-linux-x64.AppImage (scripts/package/appimage.mjs)
 //
 // Everything is inside: the emulator, its page, the machine's files (web/defaults/, with the Sony system disks, as in the
 // web version) and ffmpeg (scripts/build-ffmpeg.sh). The app keeps its own machine with the user's data, on a Mac in
@@ -15,7 +15,7 @@
 // --no-native: use the emulator in build-app and the ffmpeg in build-ffmpeg as they are. On Windows those two come from an
 // MSYS2 shell.
 import { execFileSync } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -53,7 +53,7 @@ const [folder] = await packager({
   extraResource: [join(resources, 'emulator'), join(resources, 'bin'), ...(platform === 'linux' ? [join(DESKTOP, 'icon.png')] : [])]
 })
 rmSync(resources, { recursive: true, force: true })
-const made = { darwin: mac, win32: windows, linux }[platform]()
+const made = await { darwin: mac, win32: windows, linux }[platform]()
 console.log(`\n${made.join('\n')}`)
 
 function mac() {
@@ -74,41 +74,14 @@ function mac() {
 }
 
 function windows() {
-  const inside = join(OUT, 'BVE-9100')
-  renameSync(folder, inside)
-  const zip = join(OUT, `BVE-9100-${version}-windows-x64.zip`)
-  run('powershell', '-NoProfile', '-Command', `Compress-Archive -Path '${inside}' -DestinationPath '${zip}'`)
-  return [inside, zip]
+  const installer = join(OUT, `BVE-9100-${version}-windows-x64-setup.exe`)
+  const makensis = [process.env.MAKENSIS, 'C:/Program Files (x86)/NSIS/makensis.exe'].find((path) => path && existsSync(path))
+  if (!makensis) throw new Error('This takes NSIS (https://nsis.sourceforge.io), or its makensis.exe in MAKENSIS')
+  run(makensis, '/V2', `/DVERSION=${version}`, `/DSOURCE=${folder}`, `/DICON=${join(DESKTOP, 'icon.ico')}`, `/DOUT=${installer}`, join(ROOT, 'scripts/package/windows.nsi'))
+  return [folder, installer]
 }
 
-function linux() {
-  const inside = join(OUT, 'BVE-9100')
-  renameSync(folder, inside)
-  chmodSync(inside, 0o755) // made for this user only
-  const name = `BVE-9100-${version}-linux-x64`
-  run('tar', '-czf', join(OUT, `${name}.tar.gz`), '--owner=0', '--group=0', '-C', OUT, 'BVE-9100')
-
-  const tree = join(OUT, 'deb')
-  const put = (path, text, mode = 0o644) => {
-    mkdirSync(dirname(join(tree, path)), { recursive: true })
-    writeFileSync(join(tree, path), text)
-    chmodSync(join(tree, path), mode)
-  }
-  mkdirSync(join(tree, 'opt'), { recursive: true })
-  mkdirSync(join(tree, 'usr/bin'), { recursive: true })
-  run('cp', '-a', inside, join(tree, 'opt/BVE-9100'))
-  chmodSync(join(tree, 'opt/BVE-9100/chrome-sandbox'), 0o4755)       // what Chromium needs where user namespaces are restricted
-  symlinkSync('/opt/BVE-9100/bve-9100', join(tree, 'usr/bin/bve-9100'))
-  put('usr/share/applications/bve-9100.desktop', ['[Desktop Entry]', 'Type=Application', 'Name=BVE-9100', `Comment=${description}`, 'Exec=/opt/BVE-9100/bve-9100', 'Icon=bve-9100', 'Categories=AudioVideo;Video;', ''].join('\n'))
-  mkdirSync(join(tree, 'usr/share/icons/hicolor/512x512/apps'), { recursive: true })
-  cpSync(join(DESKTOP, 'icon.png'), join(tree, 'usr/share/icons/hicolor/512x512/apps/bve-9100.png'))
-  // t64: the names since Debian 13 and Ubuntu 24.04
-  const either = (lib) => `${lib} | ${lib}t64`
-  put('DEBIAN/control', ['Package: bve-9100', `Version: ${version}`, 'Architecture: amd64', 'Section: video', 'Priority: optional', 'Maintainer: jdanna <jdanna@users.noreply.github.com>',
-    'Homepage: https://github.com/jdanna/BVE9100', `Depends: ${[either('libgtk-3-0'), 'libnss3', 'libnotify4', 'libxss1', 'libxtst6', 'xdg-utils', either('libatspi2.0-0'), 'libuuid1', 'libgbm1', either('libasound2')].join(', ')}`,
-    `Description: ${description}`, ''].join('\n'))
-  const deb = join(OUT, `${name}.deb`)
-  run('dpkg-deb', '--build', '--root-owner-group', tree, deb)
-  rmSync(tree, { recursive: true, force: true })
-  return [inside, join(OUT, `${name}.tar.gz`), deb]
+async function linux() {
+  const { makeAppImage } = await import('./package/appimage.mjs')
+  return [await makeAppImage({ folder, out: OUT, icon: join(DESKTOP, 'icon.png'), version, description, file: `BVE-9100-${version}-linux-x64` })]
 }
