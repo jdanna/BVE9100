@@ -33,9 +33,10 @@ export function monitorCues(state: EmulatorState): MonitorCues {
 export const SETTLE_MS = 1500
 
 /**
- * Where the recorder's monitor goes by itself, as in an edit suite: to the tape when the recorder starts to record, and to
- * PGM when the editor starts an edit or a preview, or the operator changes the source. After a recording it stays on the
- * tape, to show what was recorded. Source and switcher changes during an edit, and just after it, are the editor's own.
+ * Where the recorder's monitor goes by itself, as in an edit suite: to the tape while the recorder records, and to PGM for
+ * the rest of the work: when the editor starts an edit or a preview, when an edit ends (after its post-roll), when a
+ * recording without an edit ends, and when the operator changes the source. Source and switcher changes during an edit, and
+ * just after it, are the editor's own.
  */
 export class AutoMonitor {
   private was: MonitorCues | null = null
@@ -46,10 +47,12 @@ export class AutoMonitor {
     const was = this.was
     this.was = now
     if (!was) return null
-    if ((was.editing && !now.editing) || (was.recording && !now.recording)) this.settled = time + SETTLE_MS
+    const ended = (was.editing && !now.editing) || (was.recording && !now.recording && !now.editing)
+    if (ended) this.settled = time + SETTLE_MS
     if (now.recording) return was.recording ? null : 'tape'
+    if (ended) return 'program'
     if (now.editing) return was.editing || was.recording ? null : 'program'
-    if (was.editing || time < this.settled) return null
+    if (time < this.settled) return null
     return now.source !== was.source || now.pgm !== was.pgm ? 'program' : null
   }
 }
