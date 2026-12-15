@@ -6,14 +6,14 @@ import { recordTape, useRecordTape } from './recordTape'
 import ui from './ui.module.css'
 
 const FORMATS: [ExportOptions['format'], string, string][] = [
-  ['prores', 'ProRes 422 HQ (.mov)', 'For an editing program: timecode and four separate audio tracks.'],
-  ['h264', 'H.264 (.mp4)', 'For watching and sending: stereo, A1 and A3 left, A2 and A4 right.']
+  ['prores', 'ProRes 422 HQ (.mov)', 'For an editing program: NTSC 720x486, 29.97 interlaced, lower field first, with timecode and four separate audio tracks.'],
+  ['h264', 'H.264 (.mp4)', 'For watching and sending: 720x486 at 29.97, marked progressive, because the Mac\'s H.264 encoder cannot make interlaced video. Stereo: A1 and A3 left, A2 and A4 right.']
 ]
 
 export default function ExportTape({ onClose, onExport }: { onClose(): void; onExport(options: ExportOptions): void }): JSX.Element {
   const { tape } = useRecordTape()
   const dialog = useRef<HTMLDialogElement>(null)
-  const [options, setOptions] = useState<ExportOptions>({ format: 'prores', range: 'recorded', height: 1080 })
+  const [options, setOptions] = useState<ExportOptions>({ format: 'prores', range: 'recorded' })
   useEffect(() => dialog.current?.showModal(), [])
   const { recorded } = recordTape.map
   const range = options.range === 'tape' ? { from: tape.start, to: tape.start + tape.frames } : recorded
@@ -24,12 +24,6 @@ export default function ExportTape({ onClose, onExport }: { onClose(): void; onE
         <label>Format
           <select autoFocus value={options.format} onChange={(e) => setOptions({ ...options, format: e.target.value as ExportOptions['format'] })}>
             {FORMATS.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-          </select>
-        </label>
-        <label>Picture
-          <select value={options.height} onChange={(e) => setOptions({ ...options, height: Number(e.target.value) as ExportOptions['height'] })}>
-            <option value={1080}>1920 x 1080</option>
-            <option value={720}>1280 x 720</option>
           </select>
         </label>
         <label>Length

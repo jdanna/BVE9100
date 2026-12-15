@@ -3,6 +3,7 @@ import { existsSync, renameSync, rmSync } from 'fs'
 import { basename } from 'path'
 import type { Readable, Writable } from 'stream'
 import { BAR_PARTS, BARS, TONE_HZ, TONE_PEAK } from '@shared/bars'
+import { conform, FRAME_HEIGHT, FRAME_WIDTH, type Fit } from '@shared/frame'
 import { CHANNELS, stereoSide } from '@shared/mix'
 import { TapeMap, type KeyLayer, type Layer, type Send } from '@shared/tape'
 import { toTimecode } from '@shared/timecode'
@@ -10,7 +11,10 @@ import type { ExportOptions, RecordTape } from '@shared/types'
 import { failure, findTool, probe, trackFilter, type Probe } from './ffmpeg'
 
 // Makes a file of the record tape. The pictures are decoded from the original media, put together here by the same rules
-// as in playback (src/shared/tape.ts) and encoded once; so is the sound, to the sample.
+// as in playback (src/shared/tape.ts) and encoded once; so is the sound, to the sample. The picture is the app's frame
+// (src/shared/frame.ts): NTSC 720x486, 29.97 interlaced, lower field first, colours by SMPTE 170M. NTSC files and the
+// MAXINE!'s keys go in line for line, so their fields stay as they were; every other source is made whole frames first,
+// so both its fields come from the same moment.
 
 const RATE = 48000
 const PER_FRAME = (RATE * 1001) / 30000 // samples in a frame
@@ -18,7 +22,6 @@ const FADE = 240 // samples; a cut in the sound is a 5 ms crossfade, as a digita
 const SKIP = 90 // frames a reader reads past rather than starting again
 const IDLE = 60 // frames after which a reader that is not needed is closed
 const BLACK = [64, 512] // luma, chroma: 10 bits
-const SIZES: Record<number, number> = { 1080: 1920, 720: 1280 }
 
 const sampleAt = (frame: number): number => Math.round(frame * PER_FRAME)
 
@@ -69,13 +72,10 @@ export class Export {
   private cancelled = false
   private errors = ''
   private readError: Error | null = null
-  private width: number
-  private height: number
+  private width = FRAME_WIDTH
+  private height = FRAME_HEIGHT
 
-  constructor(private tape: RecordTape, private options: ExportOptions, private path: string, private progress: (fraction: number) => void) {
-    this.height = options.height
-    this.width = SIZES[options.height]
-  }
+  constructor(private tape: RecordTape, private options: ExportOptions, private path: string, private progress: (fraction: number) => void) {}
 
   cancel(): void {
     this.cancelled = true
@@ -159,9 +159,12 @@ export class Export {
     const { format } = this.options
     const pick = async (hardware: string[], software: string[]): Promise<string[]> =>
       process.platform === 'darwin' && (await this.works(hardware)) ? hardware : software
+    // ProRes is coded as two fields, lower first (prores_ks: VideoToolbox's ProRes is progressive only). H.264 is marked
+    // progressive everywhere, because the Mac's encoder cannot code fields; the lines are the same.
     const picture = format === 'prores'
-      ? await pick(['-c:v', 'prores_videotoolbox', '-profile:v', 'hq', '-pix_fmt', 'p210le'], ['-c:v', 'prores_ks', '-profile:v', 'hq', '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le'])
-      : await pick(['-c:v', 'h264_videotoolbox', '-profile:v', 'high', '-b:v', this.height > 720 ? '30M' : '15M', '-pix_fmt', 'nv12'], ['-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p'])
+      ? ['-c:v', 'prores_ks', '-profile:v', 'hq', '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le', '-flags', '+ildct']
+      : await pick(['-c:v', 'h264_videotoolbox', '-profile:v', 'high', '-b:v', '8M', '-pix_fmt', 'nv12'], ['-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p'])
+    const fields = format === 'prores' ? 'bff' : 'prog'
     // ProRes keeps the four tracks apart, for an editor; H.264 is for watching, in stereo: A1 and A3 left, A2 and A4 right
     const side = (n: number): string => Array.from({ length: CHANNELS }, (_, c) => c).filter((c) => stereoSide(c) === n).map((c) => `c${c}`).join('+')
     const sound = format === 'prores'
@@ -170,8 +173,8 @@ export class Export {
     return this.start([
       '-y', '-f', 'rawvideo', '-pix_fmt', 'yuv422p10le', '-s', `${this.width}x${this.height}`, '-r', '30000/1001', '-i', 'pipe:0',
       '-f', 'f32le', '-ar', String(RATE), '-ac', String(CHANNELS), '-channel_layout', 'quad', '-i', 'pipe:3',
-      '-map', '0:v', '-vf', 'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1', ...picture, ...sound,
-      '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-timecode', toTimecode(first, this.tape.df), '-movflags', '+faststart+write_colr', to
+      '-map', '0:v', '-vf', `setparams=field_mode=${fields}:range=tv:colorspace=smpte170m:color_primaries=smpte170m:color_trc=bt709,setsar=10/11`, ...picture, ...sound,
+      '-colorspace', 'smpte170m', '-color_primaries', 'smpte170m', '-color_trc', 'bt709', '-color_range', 'tv', '-timecode', toTimecode(first, this.tape.df), '-movflags', '+faststart+write_colr', to
     ], ['pipe', 'ignore', 'pipe', 'pipe'], (text) => (this.errors = (this.errors + text).slice(-2000)))
   }
 
@@ -191,7 +194,7 @@ export class Export {
       const info = this.probes.get(media.key)
       if (wanted < 0 || !info?.video) return null
       let reader = readers.find((r) => r.path === media.key && r.part === part && r.usedAt < at && wanted >= r.at && wanted <= r.at + SKIP)
-      if (!reader) readers.push((reader = new PictureReader(media.key, part, info, wanted, this.width, this.height, (args) => this.reader(args))))
+      if (!reader) readers.push((reader = new PictureReader(media.key, part, info, media.fit ?? 'letterbox', wanted, (args) => this.reader(args))))
       reader.usedAt = at
       return reader.read(wanted)
     }
@@ -306,7 +309,11 @@ type Start = (args: string[]) => ChildProcess
 /** Of a recorded key: its fill, or the key itself as grey, 0-1023 */
 type Part = 'picture' | 'fill' | 'key'
 
-/** Frames of a file from a place onwards, at tape speed and in the size of the export */
+/**
+ * Frames of a file from a place onwards, at tape speed, in the frame where conform() puts them. An NTSC picture keeps its
+ * lines and its fields; so do the MAXINE!'s keys, which are the frame already. Other interlaced pictures are made whole
+ * frames before they are scaled.
+ */
 class PictureReader {
   at: number // frame read last, or the first
   usedAt = -Infinity
@@ -314,18 +321,31 @@ class PictureReader {
   private pieces: Pieces
   private last: Uint16Array | null = null
   private next: number
-  constructor(readonly path: string, readonly part: Part, info: Probe, first: number, private width: number, private height: number, start: Start) {
+  private width = FRAME_WIDTH
+  private height = FRAME_HEIGHT
+  constructor(readonly path: string, readonly part: Part, info: Probe, fit: Fit, first: number, start: Start) {
     this.at = this.next = first
     const time = first / (30000 / 1001)
     const before = Math.max(0, time - 0.5)
-    const { matrix, height: lines } = info.video!
-    // files often do not say how their colours are coded; then it goes by their size
-    const colours = ['unknown', 'unspecified', 'reserved'].includes(matrix) ? `:in_color_matrix=${lines >= 720 ? 'bt709' : 'bt601'}` : ''
+    const video = info.video!
+    const filters = [`setpts=PTS-${info.begins}/TB`]
+    if (part === 'picture') {
+      const { crop, to, native } = conform(video, fit)
+      // files often do not say how their colours are coded; then it goes by their size
+      const colours = ['unknown', 'unspecified', 'reserved'].includes(video.matrix) ? `:in_color_matrix=${video.height >= 720 ? 'bt709' : 'bt601'}` : ''
+      if (!native) filters.push('yadif=deint=interlaced')
+      filters.push(`fps=30000/1001:start_time=${time.toFixed(6)}`)
+      if (crop.x || crop.y || crop.w !== video.width || crop.h !== video.height) filters.push(`crop=${crop.w}:${crop.h}:${crop.x}:${crop.y}:exact=1`)
+      filters.push(native ? `scale=interl=${video.height % 4 ? 0 : 1}${colours}:out_color_matrix=bt601:out_range=tv` : `scale=w=${to.w}:h=${to.h}:flags=bicubic${colours}:out_color_matrix=bt601:out_range=tv`)
+      filters.push('format=yuv422p10le', `pad=${this.width}:${this.height}:${to.x}:${to.y}`)
+    } else {
+      // the key's fill, already multiplied by the key, or the key itself as grey
+      filters.push('format=gbrap', part === 'key' ? 'alphaextract' : 'format=gbrp', `fps=30000/1001:start_time=${time.toFixed(6)}`)
+      if (part === 'fill') filters.push('scale=out_color_matrix=bt601:out_range=tv')
+      filters.push(`format=${part === 'key' ? 'gray10le' : 'yuv422p10le'}`)
+    }
     this.child = start([
-      '-copyts', ...(before > 0 ? ['-ss', before.toFixed(6)] : []), '-i', path, '-map', '0:v:0', '-vf',
-      `setpts=PTS-${info.begins}/TB,${part === 'picture' ? 'yadif=deint=interlaced' : 'format=gbrap,yadif=parity=bff'}${part === 'key' ? ',alphaextract' : part === 'fill' ? ',format=gbrp' : ''},fps=30000/1001:start_time=${time.toFixed(6)},` +
-      `scale=w=trunc(min(${width}\\,${height}*dar)/2)*2:h=trunc(min(${height}\\,${width}/dar)/2)*2:flags=bicubic${part === 'picture' ? colours : ''}${part === 'key' ? '' : ':out_color_matrix=bt709:out_range=tv'},` +
-      `format=${part === 'key' ? 'gray10le' : 'yuv422p10le'},setsar=1,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
+      '-copyts', ...(before > 0 ? ['-ss', before.toFixed(6)] : []), '-i', path, '-map', '0:v:0', '-vf', filters.join(','),
       '-f', 'rawvideo', '-fps_mode', 'passthrough', 'pipe:1'
     ])
     this.pieces = new Pieces(this.child.stdout!)
@@ -347,13 +367,13 @@ class PictureReader {
   }
 }
 
-/** The bars in the size of the export, as it wants them: luma, then the two colours at half the width */
+/** The bars in the frame, as the export wants them: luma, then the two colours at half the width; by BT.601 */
 function barsPicture(width: number, height: number): Uint16Array {
   const out = new Uint16Array(width * height * 2)
   const half = width / 2
   for (const [[left, top, right, bottom], [r, g, b]] of BAR_PARTS) {
-    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b
-    const colours = [(b - y) / 1.8556, (r - y) / 1.5748].map((c) => Math.round(512 + 896 * c))
+    const y = 0.299 * r + 0.587 * g + 0.114 * b
+    const colours = [(b - y) / 1.772, (r - y) / 1.402].map((c) => Math.round(512 + 896 * c))
     const [from, to] = [left, right].map((x) => Math.round(x * half)) // whole colour samples
     for (let line = Math.round(top * height); line < Math.round(bottom * height); line++) {
       out.fill(Math.round(64 + 876 * y), line * width + from * 2, line * width + to * 2)

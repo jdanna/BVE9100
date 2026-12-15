@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Export } from '../src/main/exporter'
 import { newTape } from '../src/shared/tape'
-import type { ExportOptions, RecordTape, TapedRecording } from '../src/shared/types'
+import type { ExportOptions, RecordTape, Tape, TapedRecording } from '../src/shared/types'
 
 const dir = mkdtempSync(join(tmpdir(), 'bve-export-'))
 const run = (...args: string[]): Buffer => execFileSync('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...args], { maxBuffer: 1 << 30 })
@@ -54,7 +54,7 @@ try {
   }
   const near = (what: string, got: number, want: number, by: number): void => assert(Math.abs(got - want) <= by, `${what}: ${got}, not ${want}`)
 
-  const mov = await make2('t.mov', { format: 'prores', range: 'recorded', height: 720 })
+  const mov = await make2('t.mov', { format: 'prores', range: 'recorded' })
   const picture = luma(mov)
   assert.equal(picture.length, 200)
   const p = (n: number): number => (n - 110 + 0.5) / 20
@@ -62,9 +62,16 @@ try {
   picture.forEach((got, n) => near(`picture ${n}`, got, want(n), 1))
   console.log('export, picture of every frame: ok')
 
-  const info = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,channels,r_frame_rate,color_space:stream_tags=timecode', '-of', 'json', mov], { encoding: 'utf8' })).streams
+  const probe = (path: string) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,channels,width,height,r_frame_rate,field_order,sample_aspect_ratio,display_aspect_ratio,color_space:stream_tags=timecode', '-of', 'json', path], { encoding: 'utf8' })).streams
+  const info = probe(mov)
   assert.deepEqual(info.filter((s: { codec_type: string }) => s.codec_type === 'audio').map((s: { channels: number }) => s.channels), [1, 1, 1, 1])
-  assert.deepEqual([info[0].codec_name, info[0].r_frame_rate, info[0].color_space, info[0].tags.timecode], ['prores', '30000/1001', 'bt709', '01:00:00:00'])
+  const v = info[0]
+  // ffmpeg calls Apple's lower-field-first ProRes (fiel 2, 14) 'bt'; each frame says it is interlaced, bottom field first
+  assert.deepEqual([v.codec_name, v.width, v.height, v.r_frame_rate, v.field_order, v.sample_aspect_ratio, v.display_aspect_ratio, v.color_space, v.tags.timecode],
+    ['prores', 720, 486, '30000/1001', 'bt', '10:11', '400:297', 'smpte170m', '01:00:00:00'])
+  const frameFlags = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-read_intervals', '%+#1', '-show_entries', 'frame=interlaced_frame,top_field_first', '-of', 'csv=p=0', mov], { encoding: 'utf8' }).trim()
+  assert.equal(frameFlags, '1,0')
+  console.log('export, ProRes 720x486 29.97i, lower field first, 10:11: ok')
 
   for (let k = 0; k < 4; k++) {
     const raw = run('-i', mov, '-map', `0:a:${k}`, '-f', 'f32le', '-')
@@ -82,20 +89,67 @@ try {
   }
   console.log('export, every track to the sample: ok')
 
-  const mp4 = await make2('t.mp4', { format: 'h264', range: 'tape', height: 1080 })
+  // where sources go in the 720x486 frame (src/shared/frame.ts), and NTSC fields that stay apart
+  const frameOf = (path: string, n: number): Buffer => run('-i', path, '-vf', `select=eq(n\\,${n}),format=yuv422p10le`, '-frames:v', '1', '-f', 'rawvideo', '-')
+  const Y = (raw: Buffer, x: number, y: number): number => raw.readUInt16LE((y * 720 + x) * 2) - 64
+  const alone = async (name: string, media: Tape, frames = 6): Promise<string> => {
+    const one: RecordTape = { ...newTape(), recordings: [at(rec(0, frames, { tracks: 0x04, decks: [{ port: 'B', at: 0, frame: 0, speed: 1, edit: true }], media: { B: media } }))] }
+    const path = join(dir, name)
+    await new Export(one, { format: 'prores', range: 'recorded' }, path, () => undefined).run()
+    return path
+  }
+  const source = (name: string, size: string, lum: string, more = ''): string => {
+    const path = join(dir, name)
+    run('-f', 'lavfi', '-i', `color=s=${size}:r=30000/1001:d=1,format=yuv422p10le,geq=lum='${lum}':cb=512:cr=512${more}`, '-c:v', 'ffv1', '-g', '1', path)
+    return path
+  }
+  // square pixels, 16:9, grey with white bands at the sides that only the letterbox shows
+  const wide = source('wide.mkv', '640x360', 'if(lt(X,60)+gte(X,580),864,364)', ',setsar=1')
+  const letterbox = frameOf(await alone('lb.mov', { key: wide, name: 'wide', start: 0 }), 2)
+  for (const [x, y, want] of [[360, 243, 300], [360, 63, 300], [360, 424, 300], [30, 243, 800], [700, 243, 800], [360, 2, 0], [360, 57, 0], [360, 430, 0], [360, 485, 0]])
+    near(`letterboxed at ${x},${y}`, Y(letterbox, x, y), want, 4)
+  const cut = frameOf(await alone('cc.mov', { key: wide, name: 'wide', start: 0, fit: 'centercut' }), 2)
+  for (const [x, y] of [[360, 243], [360, 0], [360, 485], [2, 243], [717, 243]]) near(`centre cut at ${x},${y}`, Y(cut, x, y), 300, 4)
+  console.log('export, square-pixel 16:9, letterboxed and centre cut: ok')
+
+  const four = frameOf(await alone('43.mov', { key: source('43.mkv', '640x480', '564'), name: '4:3', start: 0 }), 2)
+  for (const [x, y] of [[0, 0], [719, 0], [0, 485], [719, 485], [360, 243]]) near(`4:3 at ${x},${y}`, Y(four, x, y), 500, 4)
+  console.log('export, 4:3 fills the frame: ok')
+
+  // NTSC: each line of the file is a line of the frame, and the two fields stay apart. The fields differ, and change each frame.
+  const line = (y: number, n: number): number => (y % 2 ? 500 - 4 * n : 100 + 4 * n) + (Math.floor(y / 2) % 50) * 2
+  for (const height of [486, 480]) {
+    const file = source(`ntsc${height}.mkv`, `720x${height}`, '64+if(mod(Y,2),500-4*N,100+4*N)+mod(floor(Y/2),50)*2', ',setfield=bff,setsar=10/11')
+    const out = await alone(`ntsc${height}.mov`, { key: file, name: 'ntsc', start: 0 })
+    const top = height === 480 ? 4 : 0
+    for (const n of [0, 3, 5]) {
+      const raw = frameOf(out, n)
+      for (let y = 0; y < 486; y++) {
+        const inside = y >= top && y < top + height
+        for (const x of [8, 360, 710]) near(`NTSC ${height}, frame ${n}, line ${y}`, Y(raw, x, y), inside ? line(y - top, n) : 0, 3)
+      }
+    }
+  }
+  console.log('export, NTSC 720x486 and 720x480 (4 lines down) line for line, fields kept: ok')
+
+  const mp4 = await make2('t.mp4', { format: 'h264', range: 'tape' })
   const whole = luma(mp4)
   assert.equal(whole.length, 300)
   assert(whole.slice(0, 10).every((v) => Math.abs(v) < 5) && whole.slice(212).every((v) => Math.abs(v) < 5))
   near('H.264 picture', whole[60], 50, 8)
-  console.log('export, whole tape in H.264: ok')
+  const h = probe(mp4)[0]
+  assert.deepEqual([h.codec_name, h.width, h.height, h.r_frame_rate, h.field_order ?? 'progressive', h.sample_aspect_ratio], ['h264', 720, 486, '30000/1001', 'progressive', '10:11'])
+  console.log('export, whole tape in H.264, 720x486 progressive: ok')
 
-  // the MAXINE!: white at half key over the middle, solid blue below, nothing elsewhere; frame n of its file has n as blue's level
+  // the MAXINE!: white at half key over the middle, solid blue below on the lines of one field, nothing elsewhere; frame n of
+  // its file has n as blue's level
   const k = { key: join(dir, 'k.mkv'), name: 'k', start: 0 }
-  run('-f', 'lavfi', '-i', "color=s=720x486:r=30000/1001:d=4,format=rgba,geq=r='if(between(Y,200,299),128,0)':g='if(between(Y,200,299),128,0)':b='if(between(Y,200,299),128,if(gt(Y,400),100+N,0))':a='if(between(Y,200,299),128,if(gt(Y,400),255,0))'", '-vf', 'format=bgra,setsar=10/11', '-c:v', 'ffv1', '-g', '1', k.key)
+  const solid = 'gt(Y,400)*not(mod(Y,2))'
+  run('-f', 'lavfi', '-i', `color=s=720x486:r=30000/1001:d=4,format=rgba,geq=r='if(between(Y,200,299),128,0)':g='if(between(Y,200,299),128,0)':b='if(between(Y,200,299),128,if(${solid},100+N,0))':a='if(between(Y,200,299),128,if(${solid},255,0))'`, '-vf', 'format=bgra,setfield=bff,setsar=10/11', '-c:v', 'ffv1', '-g', '1', k.key)
   const keyTape: RecordTape = { ...newTape(), recordings: [at(rec(0, 60))] }
   keyTape.recordings[0].key = { media: k, lines: [{ at: START, frame: 10 }], on: [{ at: START, on: false }, { at: START + 20, on: true }] }
   const keyedPath = join(dir, 'k.mov')
-  await new Export(keyTape, { format: 'prores', range: 'recorded', height: 720 }, keyedPath, () => undefined).run()
+  await new Export(keyTape, { format: 'prores', range: 'recorded' }, keyedPath, () => undefined).run()
   const spot = (x: number, y: number, n: number): number[] => { // Y, Cb at a point, from black and grey
     const raw = run('-i', keyedPath, '-vf', `select=eq(n\\,${n}),format=yuv422p10le,crop=2:2:${x}:${y}`, '-frames:v', '1', '-f', 'rawvideo', '-')
     return [raw.readUInt16LE(0) - 64, raw.readUInt16LE(8) - 512]
@@ -103,12 +157,13 @@ try {
   const half = 128 / 255
   for (const n of [5, 19, 20, 50]) {
     const keyed = n >= 20
-    near(`half key, frame ${n}`, spot(640, 370, n)[0], keyed ? half * 876 + (1 - half) * n : n, 3)
-    near(`no key, frame ${n}`, spot(640, 100, n)[0], n, 1)
-    near(`beside the key's raster, frame ${n}`, spot(20, 700, n)[0], n, 1)
+    near(`half key, frame ${n}`, spot(360, 250, n)[0], keyed ? half * 876 + (1 - half) * n : n, 3)
+    near(`no key, frame ${n}`, spot(360, 100, n)[0], n, 1)
+    near(`letterbox bar, frame ${n}`, spot(360, 20, n)[0], 0, 1)
     const blue = (110 + n) / 255
-    near(`solid, frame ${n}`, spot(640, 680, n)[0], keyed ? 0.0722 * blue * 876 : n, 3)
-    near(`solid's colour, frame ${n}`, spot(640, 680, n)[1], keyed ? 0.5 * blue * 896 : 0, 5)
+    near(`solid, frame ${n}`, spot(360, 410, n)[0], keyed ? 0.114 * blue * 876 : n, 3)
+    near(`solid's colour, frame ${n}`, spot(360, 410, n)[1], keyed ? 0.5 * blue * 896 : 0, 5)
+    near(`the other field beside the solid, frame ${n}`, spot(360, 411, n)[0], n, 3)
   }
   for (const path of [k.key, keyedPath]) rmSync(path)
   console.log('export, keyed picture: ok')
@@ -116,15 +171,15 @@ try {
   // bars and tone on a drop-frame tape
   const bars: RecordTape = { ...newTape(), recordings: [rec(109692, 109722, { pgm: 9, audio: { ...same(9), takes: [], levels } })] }
   const barsPath = join(dir, 'bars.mov')
-  await new Export(bars, { format: 'prores', range: 'recorded', height: 720 }, barsPath, () => undefined).run()
+  await new Export(bars, { format: 'prores', range: 'recorded' }, barsPath, () => undefined).run()
   const tc = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream_tags=timecode', '-of', 'csv=p=0', barsPath], { encoding: 'utf8' }).trim()
   assert.equal(tc, '01:01:00;02')
   const colour = (x: number, y: number): number[] => {
     const raw = run('-i', barsPath, '-vf', `select=eq(n\\,12),format=yuv422p10le,crop=2:2:${x}:${y}`, '-frames:v', '1', '-f', 'rawvideo', '-')
     return [0, 8, 12].map((at) => raw.readUInt16LE(at))
   }
-  // Y, Cb, Cr by BT.709: grey and yellow at 75 %, white, and the PLUGE's steps
-  for (const [x, y, wanted] of [[90, 200, [721, 512, 512]], [270, 200, [674, 176, 543]], [340, 650, [940, 512, 512]], [944, 650, [29, 512, 512]], [1006, 650, [64, 512, 512]], [1066, 650, [99, 512, 512]]] as const)
+  // Y, Cb, Cr by BT.601: grey and yellow at 75 %, white, and the PLUGE's steps
+  for (const [x, y, wanted] of [[50, 150, [721, 512, 512]], [150, 150, [646, 176, 567]], [190, 440, [940, 512, 512]], [530, 440, [29, 512, 512]], [566, 440, [64, 512, 512]], [600, 440, [99, 512, 512]]] as const)
     colour(x, y).forEach((got, i) => near(`bars at ${x},${y}`, got, wanted[i], 3))
   for (let track = 0; track < 4; track++) {
     const raw = run('-i', barsPath, '-map', `0:a:${track}`, '-f', 'f32le', '-')
@@ -140,11 +195,11 @@ try {
   rmSync(barsPath)
   console.log('export, bars and tone, drop frame: ok')
 
-  const stopped = new Export(tape, { format: 'prores', range: 'tape', height: 1080 }, join(dir, 'x.mov'), () => stopped.cancel())
+  const stopped = new Export(tape, { format: 'prores', range: 'tape' }, join(dir, 'x.mov'), () => stopped.cancel())
   assert.equal(await stopped.run(), false)
-  assert.deepEqual(readdirSync(dir).sort(), ['b.mov', 'c.mov', 't.mov', 't.mp4'])
+  assert.deepEqual(readdirSync(dir).filter((name) => !/^(wide|43|ntsc|lb|cc)/.test(name)).sort(), ['b.mov', 'c.mov', 't.mov', 't.mp4'])
   rmSync(c.key)
-  await assert.rejects(new Export(tape, { format: 'prores', range: 'recorded', height: 720 }, join(dir, 'y.mov'), () => undefined).run(), /Not found: c\.mov/)
+  await assert.rejects(new Export(tape, { format: 'prores', range: 'recorded' }, join(dir, 'y.mov'), () => undefined).run(), /Not found: c\.mov/)
   assert(!existsSync(join(dir, 'y.mov')))
   console.log('export, cancel and missing media: ok')
 } finally {

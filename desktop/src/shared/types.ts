@@ -242,7 +242,6 @@ export interface ExportOptions {
   format: 'prores' | 'h264'
   /** the part with recordings on it, or the tape from end to end */
   range: 'recorded' | 'tape'
-  height: 1080 | 720
 }
 
 export type TapeCommand = 'export' | 'black' | 'open' | 'save' | 'saveAs' | 'undo' | 'redo'
