@@ -4,7 +4,7 @@ Runs the original software of the **Sony BVE-9100** edit controller, with virtua
 
 **Try it in your browser at [bve.retrograde.tools](https://bve.retrograde.tools).** The desktop app edits real video.
 
-![The desktop app during AUTO REC](docs/desktop-app.png)
+![The desktop app during AUTO REC](docs/desktop.png)
 
 ## The desktop app
 
