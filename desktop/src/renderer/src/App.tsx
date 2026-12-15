@@ -1,9 +1,12 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import type { EmulatorState, KeyboardKind, Mixer, Project, Section, Settings } from '@shared/types'
+import type { DecklinkState, EmulatorState, KeyboardKind, Mixer, Project, Section, Settings } from '@shared/types'
+import DecklinkOutput, { DecklinkButton } from './DecklinkOutput'
+import { decklinkFeed } from './decklinkFeed'
 import { MixerLink } from './mixerLink'
 import ExportTape from './ExportTape'
 import MixerPanel from './MixerPanel'
 import Players from './Players'
+import { program } from './program'
 import Recorder, { TapeTools } from './Recorder'
 import { recordTape } from './recordTape'
 import { sound } from './sound'
@@ -20,6 +23,7 @@ const KEYBOARD_NAMES: Record<KeyboardKind, string> = { full: 'Full', mini: 'Mini
 const DISPLAY_SHAPE = 0.612 // height / width of the editor's display
 const KEYBOARD_SHAPE = 0.21 // of the full keyboard, until the page tells
 const NO_GPI = [false, false, false, false]
+const NO_DECKLINK: DecklinkState = { driver: null, devices: [], active: null, error: null, missing: false }
 const SECTIONS: [Section, string][] = [['players', 'Players'], ['recorder', 'Recorder'], ['switcher', 'Switcher'], ['mixer', 'Mixer'], ['display', 'Display'], ['keyboard', 'Keyboard'], ['log', 'Log']]
 
 function statusText(state: EmulatorState): string {
@@ -51,6 +55,8 @@ export default function App(): JSX.Element | null {
   const [asking, setAsking] = useState(false) // the export form is open
   const [exporting, setExporting] = useState<number | null>(null)
   const [exported, setExported] = useState('')
+  const [decklink, setDecklink] = useState(NO_DECKLINK)
+  const [decklinkForm, setDecklinkForm] = useState(false)
   const frame = useRef<HTMLIFrameElement>(null)
   const logBody = useRef<HTMLDivElement>(null)
 
@@ -62,7 +68,9 @@ export default function App(): JSX.Element | null {
   useEffect(() => {
     api.loadSettings().then(setSettings)
     api.state().then(setState)
+    api.decklink?.state().then(setDecklink)
     const off = [
+      api.decklink?.onState(setDecklink) ?? (() => undefined),
       api.onState(setState),
       api.onLog((added) => setLines((all) => [...all, ...added].slice(-MAX_LOG_LINES))),
       api.onToggle((what) =>
@@ -115,7 +123,21 @@ export default function App(): JSX.Element | null {
     if (!state || !settings) return
     recordTape.follow(state, settings.tapes)
     tapePlayer.update(state)
+    program.update(state)
   }, [state, settings?.tapes])
+
+  // The DeckLink plays the saved device from the start, and the recorder's picture while it plays
+  const decklinkDevice = settings?.decklink.device
+  useEffect(() => {
+    if (decklinkDevice === undefined || !api.decklink) return
+    const out = api.decklink
+    void out.refresh().then(() => out.play(decklinkDevice))
+  }, [decklinkDevice])
+  const framing = settings?.decklink.framing
+  useEffect(() => {
+    if (decklink.active && framing) decklinkFeed.start(framing)
+    else decklinkFeed.stop()
+  }, [decklink.active, framing])
 
   // The form is the recorder's, so that has to show
   const blackTape = (): void => {
@@ -235,6 +257,7 @@ export default function App(): JSX.Element | null {
           <span className={styles.meta}>{statusText(state)}</span>
         </div>
         <div className={styles.right}>
+          {api.decklink && <DecklinkButton state={decklink} onOpen={() => setDecklinkForm(true)} />}
           {state.phase === 'stopped' || state.phase === 'starting' ? (
             <button className={ui.btnPrimary} disabled={state.phase === 'starting'} onClick={() => attempt(api.start())}>
               Start emulator
@@ -252,6 +275,8 @@ export default function App(): JSX.Element | null {
           <button className={ui.btnSmall} onClick={() => setError('')}>Dismiss</button>
         </div>
       )}
+      {decklinkForm && <DecklinkOutput state={decklink} settings={settings.decklink} onClose={() => setDecklinkForm(false)}
+        onChange={(change) => setSettings((s) => s && { ...s, decklink: change })} />}
       {asking && <ExportTape onClose={() => setAsking(false)} onExport={(options) => {
         setExported('')
         setExporting(0)

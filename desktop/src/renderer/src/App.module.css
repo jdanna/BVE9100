@@ -79,3 +79,10 @@
   font-family: var(--font-mono); font-size: var(--font-size-xs); line-height: 1.5; white-space: pre-wrap;
   overflow-wrap: anywhere; color: var(--color-text-label); user-select: text;
 }
+
+/* the DeckLink output's button and its lamp (DecklinkOutput.tsx) */
+.decklink { display: inline-flex; align-items: center; gap: 5px; }
+.lamp { width: 8px; height: 8px; border-radius: 50%; background: #2a2f2a; }
+.lampOn { composes: lamp; background: #3ad46a; box-shadow: 0 0 6px #3ad46a; }
+.lampWarn { composes: lamp; background: #ffc83a; box-shadow: 0 0 6px #ffc83a; }
+.dialogMeta { margin-left: 6px; font-size: var(--font-size-xs); font-weight: normal; color: var(--color-text-secondary); }

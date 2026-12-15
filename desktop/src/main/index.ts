@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell } from 'electr
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import { basename, dirname, join, resolve } from 'path'
 import type { ExportOptions, Project, RecordTape, Section, Settings, TapeCommand, TapeState } from '@shared/types'
+import { DecklinkOut } from './decklink'
 import { Emulator, type Places } from './emulator'
 import { Export } from './exporter'
 import { KeyFeed } from './keyFeed'
@@ -26,6 +27,8 @@ const PLACES: Places = app.isPackaged
       binary: join(root, `build/bve9100${EXE}`), ui: join(root, 'ui'), boot: join(root, 'work/raw/rms.abs'), diskA: join(root, 'work/sys1.img'), diskB: join(root, 'work/sys2.img'),
       memory: join(root, 'web/defaults/sram.bin'), run: join(root, 'work/run')
     }
+// The DeckLink output's program, beside the emulator
+const DECKLINK = app.isPackaged ? join(inside, `bve-decklink${EXE}`) : join(root, `build/bve-decklink${EXE}`)
 const ICON = process.platform === 'linux' && app.isPackaged ? { icon: join(process.resourcesPath, 'icon.png') } : {} // the others have it in the program
 const DEFAULTS: Settings = {
   sections: { players: true, recorder: true, switcher: true, mixer: true, display: true, keyboard: true, log: false },
@@ -33,7 +36,8 @@ const DEFAULTS: Settings = {
   tapes: {},
   mixer: { fader: [0, 0, 0, 0], mute: [false, false, false, false], patch: {}, monitor: 0.8, pair: '1/2' },
   third: 'P3',
-  viewers: { out: false, single: false, showing: 'R' }
+  viewers: { out: false, single: false, showing: 'R' },
+  decklink: { device: '', framing: 'cut' }
 }
 
 const file = (name: string): string => join(app.getPath('userData'), name)
@@ -79,6 +83,7 @@ function windowBounds(name: string, usual: Electron.Size, least: Electron.Size):
 }
 
 let emulator: Emulator
+let decklink: DecklinkOut | null = null
 let media: MediaFiles
 let quitting = false
 let exporting: Export | null = null
@@ -132,7 +137,7 @@ function createWindow(): void {
   emulator = new Emulator(PLACES, (state) => send('state', state), (lines) => send('log', lines))
   ipcMain.handle('settings:load', (): Settings => {
     const saved = readJson<Settings>('settings.json')
-    return { ...DEFAULTS, ...saved, sections: { ...DEFAULTS.sections, ...saved.sections }, mixer: { ...DEFAULTS.mixer, ...saved.mixer } }
+    return { ...DEFAULTS, ...saved, sections: { ...DEFAULTS.sections, ...saved.sections }, mixer: { ...DEFAULTS.mixer, ...saved.mixer }, decklink: { ...DEFAULTS.decklink, ...saved.decklink } }
   })
   ipcMain.on('settings:save', (_, settings: Settings) => writeJson('settings.json', settings))
   ipcMain.handle('emulator:state', () => emulator.state)
@@ -141,6 +146,14 @@ function createWindow(): void {
   ipcMain.handle('emulator:edits', () => emulator.edits())
   ipcMain.handle('emulator:key', (_, code: string) => emulator.key(code))
   ipcMain.handle('emulator:device', (_, port: string, command: string) => emulator.device(port, command))
+
+  decklink = new DecklinkOut(DECKLINK, (state) => send('decklink:state', state), (lines) => send('log', lines))
+  if (decklink.state.missing) send('log', [`bve-decklink is missing, so there is no DeckLink output. ${app.isPackaged ? 'Install the app again.' : 'Run npm run build:desktop.'}`])
+  const out = decklink
+  ipcMain.handle('decklink:state', () => out.state)
+  ipcMain.handle('decklink:refresh', () => out.refresh())
+  ipcMain.handle('decklink:play', (_, device: string) => out.play(device))
+  ipcMain.on('decklink:frame', (_, rgba: Uint8Array) => out.frame(rgba))
 
   const key = new KeyFeed(process.env['BVE_USER_DATA'] ? file('keys') : join(app.getPath('videos'), 'BVE-9100 keys'), (state) => send('key:state', state))
   ipcMain.on('key:connect', (_, on: boolean) => {
@@ -272,14 +285,15 @@ else {
   app.whenReady().then(createWindow)
 }
 app.on('will-quit', () => {
+  decklink?.kill()
   media?.stop()
   exporting?.cancel()
 })
 app.on('window-all-closed', () => app.quit())
-// The emulator saves its memory as it exits, so quitting waits for that
+// The emulator saves its memory as it exits, and the DeckLink goes back to its own picture, so quitting waits for those
 app.on('before-quit', (event) => {
-  if (quitting || !emulator?.owned) return
+  if (quitting || (!emulator?.owned && !decklink?.state.active)) return
   event.preventDefault()
   quitting = true
-  emulator.stop().finally(() => app.quit())
+  Promise.allSettled([emulator?.owned ? emulator.stop() : Promise.resolve(), decklink?.stop()]).finally(() => app.quit())
 })

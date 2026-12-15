@@ -58,7 +58,7 @@ jobs:
         shell: bash
       - name: Tests
         shell: bash
-        run: PATH="$PWD/build-ffmpeg/${{ matrix.target }}:$PATH" npm --prefix desktop test
+        run: PATH="$PWD/build-ffmpeg/${{ matrix.target }}:$PATH" BVE_DECKLINK=../build-app/bve-decklink npm --prefix desktop test
       - run: npm run vendor
         shell: bash
       - run: npm run package

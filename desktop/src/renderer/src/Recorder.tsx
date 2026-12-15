@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { BARS_CROSSPOINT, CROSSPOINT_PORTS, LIVE_CROSSPOINT, progressNow, rampNow } from '@shared/mix'
 import { toTimecode } from '@shared/timecode'
-import type { Deck, EmulatorState, Switcher } from '@shared/types'
-import { barsPicture } from './barsPicture'
+import type { Deck, EmulatorState } from '@shared/types'
 import BlackTape from './BlackTape'
-import { liveKey } from './liveKey'
 import { recordTape, useRecordTape } from './recordTape'
-import { reels } from './reels'
+import { program, PROGRAM_HEIGHT, PROGRAM_WIDTH } from './program'
 import { isSelected, select } from './select'
 import { sound } from './sound'
 import { tapePlayer } from './tapePlayer'
@@ -15,24 +12,7 @@ import styles from './Monitor.module.css'
 import Transport from './Transport'
 import ui from './ui.module.css'
 
-const WIDTH = 1280
-const HEIGHT = 720
 const TRACKS: [bit: number, name: string][] = [[0x04, 'V'], [0x08, 'A1'], [0x10, 'A2'], [0x20, 'A3'], [0x40, 'A4']]
-
-/** The picture on a crosspoint, over what is there, or black. The recorder's own (R) is the record tape. */
-function draw(c: CanvasRenderingContext2D, crosspoint: number, alpha: number): void {
-  const video = reels.get(CROSSPOINT_PORTS[crosspoint])
-  c.globalAlpha = alpha
-  c.fillStyle = '#000'
-  c.fillRect(0, 0, WIDTH, HEIGHT)
-  if (crosspoint === LIVE_CROSSPOINT) return liveKey.picture.add(c, alpha, WIDTH, HEIGHT)
-  if (crosspoint === BARS_CROSSPOINT) return c.drawImage(barsPicture, 0, 0, WIDTH, HEIGHT)
-  if (CROSSPOINT_PORTS[crosspoint] === 'A') return c.drawImage(tapePlayer.canvas, 0, 0, WIDTH, HEIGHT)
-  if (!video || video.readyState < 2 || !video.videoWidth || video.style.visibility === 'hidden') return
-  const scale = Math.min(WIDTH / video.videoWidth, HEIGHT / video.videoHeight)
-  const [w, h] = [video.videoWidth * scale, video.videoHeight * scale]
-  c.drawImage(video, (WIDTH - w) / 2, (HEIGHT - h) / 2, w, h)
-}
 
 interface Props {
   state: EmulatorState
@@ -42,46 +22,22 @@ interface Props {
   send(port: string, command: string): void
 }
 
-/** The switcher's program, which is what the recorder records, or the tape. Wipes are shown as dissolves. */
+/** The switcher's program, which is what the recorder records, or the tape (program.ts). */
 export default function Recorder({ state, blacking, onBlacking, send }: Props): JSX.Element {
   const { tape } = useRecordTape()
   const [showing, setShowing] = useState<'program' | 'tape'>('program')
   const canvas = useRef<HTMLCanvasElement>(null)
   const recorder = state.devices.find((d): d is Deck => d.kind === 'vtr' && d.port === 'A')
-  const switcher = state.devices.find((d): d is Switcher => d.kind === 'switcher')
-  const now = useRef({ switcher, at: state.at, showing })
-  now.current = { switcher, at: state.at, showing }
-
   useEffect(() => {
     const c = canvas.current!.getContext('2d', { alpha: false })!
-    let frame = 0
-    const loop = (): void => {
-      frame = requestAnimationFrame(loop)
-      const { switcher, at, showing } = now.current
-      if (showing === 'tape') return draw(c, 1, 1)
-      draw(c, switcher?.pgm ?? 0, 1)
-      if (switcher?.in_transition) draw(c, switcher.take.to, progressNow(switcher.progress, switcher.take.frames, Date.now() - at))
-      const age = Date.now() - at
-      const { keyer } = switcher ?? {}
-      const key = keyer?.src === LIVE_CROSSPOINT && !liveKey.snapshot.on ? rampNow(keyer.key, age) : 0
-      if (key > 0) {
-        liveKey.picture.cut(c, WIDTH, HEIGHT, key)
-        liveKey.picture.add(c, key, WIDTH, HEIGHT)
-      }
-      const level = keyer ? rampNow(keyer.level, age) : 1
-      if (level < 1) {
-        c.globalAlpha = 1 - level
-        c.fillStyle = '#000'
-        c.fillRect(0, 0, WIDTH, HEIGHT)
-      }
-      if (!liveKey.snapshot.on) return
-      c.globalAlpha = 1
-      liveKey.picture.cut(c, WIDTH, HEIGHT)
-      liveKey.picture.add(c, 1, WIDTH, HEIGHT)
-    }
-    loop()
-    return () => cancelAnimationFrame(frame)
+    return program.onFrame((picture) => c.drawImage(picture, 0, 0))
   }, [])
+  useEffect(() => {
+    program.showing = showing
+    return () => {
+      program.showing = 'program'
+    }
+  }, [showing])
 
   const recording = recorder?.rec.now ?? 0
   useEffect(() => {
@@ -95,7 +51,7 @@ export default function Recorder({ state, blacking, onBlacking, send }: Props): 
   return (
     <section className={recording ? styles.recording : styles.recorder} data-viewer="R" data-selected={isSelected(state, 'R')} aria-label="Recorder">
       <div className={styles.picture} onPointerDown={() => select(state, 'R')}>
-        <canvas ref={canvas} width={WIDTH} height={HEIGHT} />
+        <canvas ref={canvas} width={PROGRAM_WIDTH} height={PROGRAM_HEIGHT} />
         {recording > 0 && <span className={styles.badge}>REC</span>}
         {missing.length > 0 && <div className={styles.lost}>Not found: {missing.join(', ')}</div>}
       </div>

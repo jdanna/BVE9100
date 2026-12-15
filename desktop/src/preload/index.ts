@@ -53,6 +53,13 @@ const api: Platform = {
   showFile: (file) => ipcRenderer.send('export:show', file),
   onTapeCommand: (listener) => listen('tape', listener),
   onToggle: (listener) => listen('toggle', listener),
-  onViewersClosed: (listener) => listen('viewers:closed', listener)
+  onViewersClosed: (listener) => listen('viewers:closed', listener),
+  decklink: {
+    state: () => ipcRenderer.invoke('decklink:state'),
+    onState: (listener) => listen('decklink:state', listener),
+    refresh: () => ipcRenderer.invoke('decklink:refresh'),
+    play: (device) => ipcRenderer.invoke('decklink:play', device),
+    frame: (rgba) => ipcRenderer.send('decklink:frame', rgba)
+  }
 }
 contextBridge.exposeInMainWorld('bve', api)

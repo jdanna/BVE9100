@@ -11,6 +11,28 @@ export interface Settings {
   third: 'P3' | 'AX1'
   /** the viewers, all in a grid or only one; out: in a window of their own */
   viewers: { out: boolean; single: boolean; showing: Viewer }
+  decklink: DecklinkSettings
+}
+
+/** How the 16:9 recorder picture fills the DeckLink's 4:3 NTSC frame (src/shared/decklink.ts) */
+export type DecklinkFraming = 'cut' | 'letterbox' | 'anamorphic'
+
+export interface DecklinkSettings {
+  /** the device's name; '' = off */
+  device: string
+  framing: DecklinkFraming
+}
+
+/** The DeckLink output, as bve-decklink reports it */
+export interface DecklinkState {
+  /** Desktop Video is installed; null = not known yet */
+  driver: boolean | null
+  devices: string[]
+  /** the device that plays */
+  active: string | null
+  error: string | null
+  /** bve-decklink is not there */
+  missing: boolean
 }
 
 export type Viewer = 'R' | 'P1' | 'P2' | 'P3'
@@ -281,4 +303,15 @@ export interface Platform {
   onToggle(listener: (what: Section | 'layout' | 'viewers') => void): () => void
   /** the viewers' own window was closed by hand */
   onViewersClosed(listener: () => void): () => void
+  /** the DeckLink output; a platform without one leaves it out */
+  decklink?: {
+    state(): Promise<DecklinkState>
+    onState(listener: (state: DecklinkState) => void): () => void
+    /** lists the devices again */
+    refresh(): Promise<void>
+    /** '' = off */
+    play(device: string): Promise<void>
+    /** a 720x486 RGBA picture */
+    frame(rgba: Uint8ClampedArray): void
+  }
 }
