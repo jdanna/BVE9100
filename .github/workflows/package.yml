@@ -112,6 +112,33 @@ jobs:
             desktop/dist/*.png
           compression-level: 0
 
+  deb-on-ubuntu-24:
+    needs: package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: desktop/dist
+      - name: Install the deb and start it
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb x11-utils ./desktop/dist/*.deb
+          cat /etc/apparmor.d/bve-9100
+          # As on a desktop install of 24.04, which the runner's image may not match: the sandbox needs the deb's AppArmor profile
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          rm desktop/dist/*.png
+          xvfb-run -a -s '-screen 0 1600x1100x24' node scripts/headless/app-smoke.mjs /opt/BVE-9100/bve-9100 desktop/dist/linux-ubuntu-24.png
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deb-on-ubuntu-24
+          path: desktop/dist/*.png
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: package
