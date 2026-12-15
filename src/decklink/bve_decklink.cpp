@@ -8,7 +8,7 @@
 //   BVDC  a command, UTF-8 text: "decklink list", "decklink <name>" or "decklink off"
 //   BVDF  a frame, 720x486 RGBA (what the canvas gives). The newest frame always wins. The device shows the last one again
 //         when no new one has come.
-// The end of stdin stops the output and ends the program.
+// The end of stdin stops the output (BVE_DECKLINK_OFF if it played) and ends the program.
 //
 // stdout, one line each: BVE_DECKLINK_DEVICE <name> (one for each device, then) BVE_DECKLINK_DEVICES <n>,
 // BVE_DECKLINK_NODRIVER, BVE_DECKLINK_ON <name>, BVE_DECKLINK_OFF, BVE_DECKLINK_ERROR <text>. Other lines are for the log.
@@ -564,8 +564,9 @@ int main(int argc, char **argv)
 	done = true;
 	watchdog.join();
 	std::lock_guard const lock(s_output_mutex);
+	bool const playing = s_output != nullptr;
 	close_output();
-	if (status == 0)
+	if (playing && status == 0)
 		say("BVE_DECKLINK_OFF");
 	return status;
 }
