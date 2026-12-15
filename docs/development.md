@@ -144,6 +144,18 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   Composite = fill + background x (1 - key). `BVE_KEY_PORT` sets another port.
 * The export decodes the original files, mixes pictures (10-bit 4:2:2) and sound itself and encodes once. `desktop/test/
   export.test.ts` checks every frame and sample of a tape made of numbered pictures.
+* `src/renderer/src/program.ts` composes what the recorder's monitor shows (PGM or Tape) on a 1280x720 canvas, once for each
+  screen refresh while anything wants it: the recorder, and the DeckLink output, which plays it while the recorder is hidden too.
+* DeckLink output: `src/main/decklink.ts` runs `bve-decklink` (`src/decklink/bve_decklink.cpp`, built by CMake beside the
+  emulator), which plays NTSC 525i59.94, 8-bit 4:2:2, by the Desktop Video SDK's scheduled playback. `decklinkFeed.ts` sends it
+  `program.ts`'s picture at 30000/1001 a second as 720x486 RGBA, framed by `src/shared/decklink.ts`. Its stdin takes packets
+  with a 16-byte header: `BVDF` frames and `BVDC` commands (`decklink list|<name>|off`). It answers with `BVE_DECKLINK_*` lines,
+  as MAXINE! Studio's emulator does with `MAXINE_DECKLINK_*`, whose device code it copies. The newest frame wins, and the device
+  shows the last one again when none is new. `BVE_DECKLINK_LIST=1` lists the devices and exits (the app uses it while the
+  program is not running). `BVE_DECKLINK_DUMP=<file>` adds a device `dump` that writes the frames to a file
+  (`ffplay -f rawvideo -pixel_format uyvy422 -video_size 720x486 -framerate 30000/1001 <file>`). `desktop/test/decklink.test.ts`
+  checks the list, the dump and the colours. SDK headers: `vendor/decklink`. Video only; tested without a card on Linux, and
+  under Wine for the listing (2026-12-15). Real cards: not yet.
 * `src/shared/types.ts` `Platform` is all the interface needs from Electron; a web version only has to implement that.
 
 For tests, `BVE_PORT`, `BVE_ROOT` and `BVE_USER_DATA` give the app an emulator port, a source folder and settings of its own.

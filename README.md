@@ -13,6 +13,7 @@ Runs the original software of the **Sony BVE-9100** edit controller, with virtua
 - A switcher and a four-track audio mixer, run by the editor
 - Export to ProRes 422 HQ or H.264
 - Titles from [MAXINE! Studio](https://github.com/jdanna/MaxineStudio), keyed live over the program
+- The recorder's picture on a Blackmagic DeckLink card, as NTSC video
 - Three on-screen keyboards: the BKE-9400, a compact one and the BBC's non-QWERTY layout
 
 ## Get the app
@@ -57,3 +58,6 @@ npm run app                    # the desktop app
 - Reverse-engineered [hardware](docs/hardware.md), [RS-422 protocols](docs/rs422-idc.md), [firmware](docs/firmware.md) and [keyboard codes](docs/keyboard-codes.md)
 
 This is an independent preservation project, not affiliated with Sony.
+
+`vendor/decklink` holds the include files of the Blackmagic Desktop Video SDK, under Blackmagic Design's licence, which is in
+each file. Nothing of the SDK is linked: the DeckLink output loads Desktop Video's library at run time.

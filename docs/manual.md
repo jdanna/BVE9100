@@ -45,6 +45,16 @@ A second event on the key takes it off again. **BS** and **FS** step through the
 - KEY edits with AX1 as the foreground do the same from the EDL. MIX IN (F2) fades the key in over the background, and FADE IN (F4) brings the whole keyed picture up from black.
 - Each recording keeps its own copy of the titles in `~/Movies/BVE-9100 keys`, so the tape doesn't need the MAXINE! afterwards.
 
+## DeckLink Output
+
+A Blackmagic DeckLink card can play what the recorder's monitor shows, to a real monitor or recorder. It needs Blackmagic Desktop Video installed.
+
+1. Press **DeckLink** in the top bar.
+2. Choose the card under **Device**. **Off** stops the output.
+3. Choose how the 16:9 picture fills the 4:3 NTSC frame under **Picture**: the middle of it, which the MAXINE! fills exactly; all of it, letterboxed; or all of it squeezed, for a 16:9 monitor.
+
+The card plays NTSC 525i59.94, 8-bit 4:2:2, without sound. It follows the recorder's **PGM** and **Tape** buttons, and plays PGM while the recorder is hidden. The light on the button is green while the card plays, and amber after an error. The app chooses the same card again the next time it starts. **Refresh** lists the cards again after you connect one.
+
 ## GPI
 
 GPI events in an edit, and TEST FIRE in GPI mode, fire the editor's four GPI outputs. They trigger the MAXINE! emulator on the same computer, so a title can play at a set point in an edit. GPI-0 is MAXINE input 1, GPI-1 is input 2, and so on.
