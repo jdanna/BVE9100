@@ -120,8 +120,8 @@ it. Protocol notes: `docs/rs422-idc.md`.
 
 ## Desktop app
 
-`desktop/` (Electron, React) is the video editor around the emulator. `npm run app` runs it from the source, `npm run
-package:app` makes the package for the system it runs on (`.github/workflows/package.yml` makes and tries out all three: push a branch `package/<name>` or start it by hand), `npm run test:autorec` runs a six-edit list with AUTO REC in a minute, `npm run test:app` checks the tape and the export, `npm run test:edits` the log they rest on.
+`desktop/` (Electron, React) is the video editor around the emulator. `npm run app` runs it from the source (see Packages
+below for the packages), `npm run test:autorec` runs a six-edit list with AUTO REC in a minute, `npm run test:app` checks the tape and the export, `npm run test:edits` the log they rest on.
 
 * `src/main/emulator.ts` runs the emulator and polls `/devices` 30 times a second; the emulator's own page (`/?embed`) is
   the display and keyboard. It has no top bar there: the app's has those controls and works them with messages.
@@ -147,3 +147,39 @@ package:app` makes the package for the system it runs on (`.github/workflows/pac
 * `src/shared/types.ts` `Platform` is all the interface needs from Electron; a web version only has to implement that.
 
 For tests, `BVE_PORT`, `BVE_ROOT` and `BVE_USER_DATA` give the app an emulator port, a source folder and settings of its own.
+
+## Packages
+
+The desktop app's packages build with the same npm scripts as MAXINE! Studio's (`~/github/MaxineStudio`), in the same stages.
+A local build makes the package for the system it runs on. `.github/workflows/package.yml` makes all three on GitHub Actions,
+one native runner per system, and calls only these scripts:
+
+```sh
+npm run build:emulator   # the emulator for the package, into build-app/ (scripts/build-emulator.mjs)
+npm run build:ffmpeg     # ffmpeg and ffprobe, into build-ffmpeg/<platform>-<arch>/ (scripts/build-ffmpeg.sh)
+npm run vendor           # what goes into the package, into desktop/resources/<platform>-<arch>/ (scripts/vendor.mjs)
+npm run package          # electron-builder, into desktop/dist/ (desktop/electron-builder.config.cjs)
+npm run test:package     # starts the package and takes a picture (scripts/headless/app-smoke.mjs)
+```
+
+| System | Package | Build on |
+|---|---|---|
+| macOS | `BVE-9100-<version>-mac-arm64.dmg`, signed ad hoc (`CODESIGN_IDENTITY` for a Developer ID) | an Apple Silicon Mac with Xcode's tools and CMake |
+| Windows | `BVE-9100-<version>-windows-x64-setup.exe`, for the current user, in `%LOCALAPPDATA%\Programs\BVE-9100` | an MSYS2 UCRT64 shell with gcc, cmake, nasm, pkgconf and zlib, and Node in its `PATH` |
+| Linux | `BVE-9100-<version>-linux-x64.AppImage` and `.deb` (installs in `/opt/BVE-9100`) | Ubuntu 22.04, with the packages that the workflow installs |
+
+* The version is in `desktop/package.json` only.
+* Run the workflow: push a branch `package/<name>`, push a tag `v*` (it also makes a draft release with the packages), or start
+  it by hand. ffmpeg is cached on the key of `scripts/build-ffmpeg.sh`.
+* `scripts/build-ffmpeg.sh` has a twin in MAXINE! Studio with the same layout: a pinned commit, a build key (`.build-key`), the
+  same output folder and `FFMPEG-LICENSE.txt` and `FFMPEG-NOTICE.txt`. The licence differs on purpose: BVE adds x264 (GPL) on
+  Linux and Windows, MAXINE! stays LGPL. So do `app-smoke.mjs` and the workflow; each names its twin in its header.
+* Linux: `scripts/package/linux.mjs`, electron-builder's afterPack step, puts every library the app uses beside the program,
+  so the AppImage and the deb run on a system with nothing installed. It renames the program to `bve-9100-bin` and puts
+  `scripts/package/launcher.sh` in its place. That takes the system's graphics, sound and window libraries where it has
+  them, from `host-lib/` otherwise, and adds `--no-sandbox` in the AppImage only. The deb keeps the sandbox: electron-builder's
+  install script makes `chrome-sandbox` setuid where user namespaces do not work, and `scripts/package/apparmor-profile.tpl`
+  allows them for `bve-9100-bin` on Ubuntu 24.04. The AppImage uses the static runtime, which needs no libfuse2.
+  `scripts/headless/linux-smoke.sh` tries the AppImage here and in Ubuntu, Debian and Fedora containers, then installs the deb.
+* Mac: electron-builder 26 signs ad hoc with `mac.identity: "-"`. It looks for a certificate whose name contains the
+  identity first, so a keychain with a certificate whose name has a `-` in it gets that one.

@@ -1,8 +1,10 @@
 #!/bin/bash
-# Tries the AppImage (app-smoke.mjs) on this system, and in containers of other systems, which have only their base files: no GTK,
-# X11 or graphics libraries. Fonts come from this system. appimage-smoke.sh <the AppImage> <folder for pictures>
+# Tries the Linux packages that npm run package made (app-smoke.mjs): the AppImage on this system and in containers of other
+# systems, which have only their base files (no GTK, X11 or graphics libraries; fonts come from this system), then the deb,
+# installed here. linux-smoke.sh <desktop/dist>. The deb needs sudo.
 set -euo pipefail
-IMAGE=$(readlink -f "$1") OUT=$(readlink -f "$2")
+OUT=$(readlink -f "$1")
+IMAGE=$(ls "$OUT"/*.AppImage) DEB=$(ls "$OUT"/*.deb)
 cd "$(dirname "$0")/../.."
 WORK=$(mktemp -d)
 Xvfb :99 -screen 0 1600x1100x24 -ac & trap 'kill %1' EXIT
@@ -29,5 +31,12 @@ END
   # what the export runs
   docker run --rm -v "$IMAGE:/app.AppImage:ro" "$system" sh -c '/app.AppImage --appimage-extract > /dev/null
     for lib in squashfs-root/host-lib/*; do path=$path:$lib; done
-    LD_LIBRARY_PATH=$path squashfs-root/app/resources/bin/ffmpeg -v error -f lavfi -i testsrc=d=1 -c:v libx264 -f null - && echo "ffmpeg ok"'
+    LD_LIBRARY_PATH=$path squashfs-root/resources/bin/ffmpeg -v error -f lavfi -i testsrc=d=1 -c:v libx264 -f null - && echo "ffmpeg ok"'
 done
+
+echo "== deb"
+sudo apt-get install -y "$DEB"
+dpkg -L bve-9100 | grep -qx /opt/BVE-9100/bve-9100
+grep -q '^Exec=/opt/BVE-9100/bve-9100' /usr/share/applications/bve-9100.desktop
+node scripts/headless/app-smoke.mjs /opt/BVE-9100/bve-9100 "$OUT/linux-deb.png"
+sudo apt-get remove -y bve-9100

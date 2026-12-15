@@ -1,15 +1,25 @@
 #!/usr/bin/env node
 // Starts a packaged desktop app with a new machine, waits for the editor to come up, cues a deck with its keys, takes a
-// picture and quits it: node scripts/headless/app-smoke.mjs <the app's program> <picture.png>
-// Its window is a real one. For a machine nobody is at (.github/workflows/package.yml).
+// picture and quits it: node scripts/headless/app-smoke.mjs [<the app's program> <picture.png>]
+// Without arguments (npm run test:package) it starts what npm run package made for this system, and puts the picture in
+// desktop/dist/<mac|windows|linux>.png. Its window is a real one. For a machine nobody is at (.github/workflows/package.yml).
+// Twin: scripts/headless/app-smoke.mjs in https://github.com/jdanna/MaxineStudio.
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const [program, picture] = process.argv.slice(2)
-const PORT = 8190, DEBUG = 9557
 const ROOT = join(import.meta.dirname, '../..')
+const DIST = join(ROOT, 'desktop/dist')
+const BUILT = {
+  darwin: () => join(DIST, 'mac-arm64/BVE-9100.app/Contents/MacOS/BVE-9100'),
+  win32: () => join(DIST, 'win-unpacked/BVE-9100.exe'),
+  linux: () => join(DIST, readdirSync(DIST).find((name) => name.endsWith('.AppImage')) ?? 'no AppImage')
+}
+const OS = { darwin: 'mac', win32: 'windows', linux: 'linux' }[process.platform]
+const [program, picture] = process.argv.length > 2 ? process.argv.slice(2) : [BUILT[process.platform](), join(DIST, `${OS}.png`)]
+if (!existsSync(program)) throw new Error(`${program} is missing: npm run package`)
+const PORT = 8190, DEBUG = 9557
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 const dir = mkdtempSync(join(tmpdir(), 'bve 9100 ü-')) // folders can have any name
 const app = spawn(program, [`--remote-debugging-port=${DEBUG}`],

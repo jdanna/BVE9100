@@ -13,3 +13,4 @@ build-ffmpeg/
 build-app/
 desktop/dist/
 *.tsbuildinfo
+desktop/resources/

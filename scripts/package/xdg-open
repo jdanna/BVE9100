@@ -1,5 +1,5 @@
 #!/bin/sh
-# The system's xdg-open, without this AppImage's settings
+# The system's xdg-open, without the settings that launcher.sh gives the app
 PATH=$BVE_HOST_PATH
 LD_LIBRARY_PATH=$BVE_HOST_LIBRARIES
 [ -n "$LD_LIBRARY_PATH" ] || unset LD_LIBRARY_PATH
