@@ -157,6 +157,10 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   is a layer like any other, with a key of its own in place of a file.
 * `src/renderer/src/Viewers.tsx` shows the monitors in the main window or, through a portal, in one of their own, in a grid
   or one at a time. `SwitcherPanel.tsx`, after Sony's DVS-2000, and `MixerPanel.tsx` are under them.
+  Each monitor's picture box always has the frame's shape, 400:297 (about 4:3). Beside the display, `sideWidth()` in `App.tsx`
+  makes the column as wide as two rows of monitors, the switcher and the smallest mixer need to fill the window's height.
+  The mixer takes the height that is left. In their own window, or with no display, the monitors fill their cells, and the
+  4:3 frame sits in the middle of each cell.
 * `src/main/keyFeed.ts` reads MAXINE! Studio's live feed (`127.0.0.1:49101`: `GET /status`, `GET /video` with a 48-byte header
   and 720x486 BGRK per frame, premultiplied, lower field first), passes it to the window as `media://live/key` and captures it
   to lossless FFV1 while the recorder records. Its raster is the frame, so it goes over the program 1:1, field for field.

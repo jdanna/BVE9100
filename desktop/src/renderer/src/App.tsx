@@ -33,13 +33,19 @@ function statusText(state: EmulatorState): string {
   return state.phase === 'external' ? `Connected to the emulator on port ${state.port}` : 'Running'
 }
 
-/** How wide the viewers, switcher and mixer are: what the display and keyboard leave when they fill the window's height,
- *  or more where the viewers would leave more of the height empty than those do. cqw, cqh: the workspace's size. */
-function sideWidth(display: boolean, keyboard: number, viewers: boolean): string {
-  const wanted = '(100cqh - 745px) * 1.35' // two rows of 4:3 viewers over the panels
-  if (!display) return `clamp(500px, ${wanted}, 50cqw)`
-  const left = `100cqw - (100cqh - 34px) / ${(DISPLAY_SHAPE + keyboard).toFixed(3)}`
-  return viewers ? `max(500px, ${left}, ((${left}) * 2 + ${wanted}) / 3)` : `max(500px, ${left})`
+/** How wide the viewers, switcher and mixer are. With the viewers here: as wide as two rows of 4:3 viewers, the switcher and
+ *  the mixer at its smallest need to fill the window's height; the mixer takes what is left over. Without them: what the
+ *  display and keyboard leave when they fill the window's height. cqw, cqh: the workspace's size. */
+function sideWidth(display: boolean, keyboard: number, viewers: boolean, switcher: boolean, mixer: boolean): string {
+  if (viewers) {
+    // px over and under the pictures: the bar over the viewers, two rows of monitor controls, the switcher, the mixer
+    const fixed = 34 + 1 + 85 + 75 + (switcher ? 185 : 0) + (mixer ? 264 : 0)
+    // the two pictures of a column are (width - 33px) / 2 wide, at 400:297
+    const fit = `(100cqh - ${fixed}px) * 400 / 297 + 33px`
+    return `clamp(500px, ${fit}, max(500px, 60cqw))`
+  }
+  if (!display) return '500px'
+  return `max(500px, 100cqw - (100cqh - 34px) / ${(DISPLAY_SHAPE + keyboard).toFixed(3)})`
 }
 
 export default function App(): JSX.Element | null {
@@ -320,8 +326,8 @@ export default function App(): JSX.Element | null {
         </main>
         {/* kept while hidden: the recorder takes its picture and sound from the players */}
         <div className={stageOn ? styles.side : styles.sideAlone} hidden={!panelsOn && !viewersHere}
-          style={stageOn ? { flexBasis: sideWidth(sections.display, sections.keyboard ? keyboardShape : 0, viewersHere) } : undefined}>
-          <Viewers sections={sections} third={settings.third} viewers={settings.viewers} onChange={(viewers) => setSettings((s) => s && { ...s, viewers })}
+          style={stageOn ? { flexBasis: sideWidth(sections.display, sections.keyboard ? keyboardShape : 0, viewersHere, sections.switcher, sections.mixer) } : undefined}>
+          <Viewers sections={sections} fill={!stageOn} third={settings.third} viewers={settings.viewers} onChange={(viewers) => setSettings((s) => s && { ...s, viewers })}
             tools={<>
               <label className={`${ui.check} ${styles.fit}`} title="Center cut: 16:9 files fill the 4:3 frame and lose their sides. Off: they are letterboxed. For the files on the decks now and those loaded later; what is on the tape keeps its own.">
                 <input type="checkbox" checked={settings.centerCut} onChange={(e) => centerCut(e.target.checked)} />Center cut

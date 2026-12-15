@@ -14,13 +14,15 @@ interface Props {
   sections: Record<Section, boolean>
   /** buttons for the bar over the viewers */
   tools: React.ReactNode
+  /** no display or keyboard beside the viewers: they fill the window */
+  fill: boolean
   /** keys pressed in the viewers' own window, for the editor */
   onKey(event: KeyboardEvent): void
   children: React.ReactNode
 }
 
 /** The monitors, in the main window or in a window of their own, all four in a grid or one at a time */
-export default function Viewers({ viewers, onChange, third, sections, tools, onKey, children }: Props): JSX.Element | null {
+export default function Viewers({ viewers, onChange, third, sections, tools, fill, onKey, children }: Props): JSX.Element | null {
   const { out, single, showing } = viewers
   const [body, setBody] = useState<HTMLElement | null>(null)
   const latest = useRef({ viewers, onChange, onKey })
@@ -84,9 +86,9 @@ export default function Viewers({ viewers, onChange, third, sections, tools, onK
           </button>
         )}
       </header>
-      <main className={alone ? styles.one : styles.grid} data-showing={alone ? one : undefined}>{children}</main>
+      <main className={alone ? styles.one : styles.grid} data-showing={alone ? one : undefined} data-fill={out || fill || undefined}>{children}</main>
     </>
   )
-  if (!out) return <section className={styles.viewers} hidden={!available.length} aria-label="Viewers">{contents}</section>
+  if (!out) return <section className={fill ? styles.viewersFill : styles.viewers} hidden={!available.length} aria-label="Viewers">{contents}</section>
   return body && createPortal(<div className={styles.viewersOut}>{contents}</div>, body)
 }
