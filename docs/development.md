@@ -165,7 +165,7 @@ npm run test:package     # starts the package and takes a picture (scripts/headl
 | System | Package | Build on |
 |---|---|---|
 | macOS | `BVE-9100-<version>-mac-arm64.dmg`, signed ad hoc (`CODESIGN_IDENTITY` for a Developer ID) | an Apple Silicon Mac with Xcode's tools and CMake |
-| Windows | `BVE-9100-<version>-windows-x64-setup.exe`, for the current user, in `%LOCALAPPDATA%\Programs\BVE-9100` | an MSYS2 UCRT64 shell with gcc, cmake, nasm, pkgconf and zlib, and Node in its `PATH` |
+| Windows | `BVE-9100-<version>-windows-x64-setup.exe`, for the current user, in `%LOCALAPPDATA%\Programs\bve-9100`. It removes 1.3.2 and older first, which had an installer of their own (`scripts/package/installer.nsh`) | an MSYS2 UCRT64 shell with gcc, cmake, nasm, pkgconf and zlib, and Node in its `PATH` |
 | Linux | `BVE-9100-<version>-linux-x64.AppImage` and `.deb` (installs in `/opt/BVE-9100`) | Ubuntu 22.04, with the packages that the workflow installs |
 
 * The version is in `desktop/package.json` only.

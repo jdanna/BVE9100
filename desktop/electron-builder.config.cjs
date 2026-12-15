@@ -1,7 +1,8 @@
 // electron-builder's settings: npm run package makes the package for the system it runs on, in desktop/dist.
 //
 //   macOS     BVE-9100-<version>-mac-arm64.dmg (Apple Silicon)
-//   Windows   BVE-9100-<version>-windows-x64-setup.exe, an installer for the current user, in %LOCALAPPDATA%\Programs\BVE-9100
+//   Windows   BVE-9100-<version>-windows-x64-setup.exe, for the current user, in %LOCALAPPDATA%\Programs\bve-9100
+//             (the npm package name)
 //   Linux     BVE-9100-<version>-linux-x64.AppImage and .deb (installs in /opt/BVE-9100), both with every library the app
 //             uses (scripts/package/linux.mjs)
 //
@@ -52,7 +53,8 @@ module.exports = {
     shortcutName: 'BVE-9100',
     uninstallDisplayName: 'BVE-9100',
     createDesktopShortcut: 'always',
-    deleteAppDataOnUninstall: false
+    deleteAppDataOnUninstall: false,
+    include: '../scripts/package/installer.nsh'
   },
   linux: {
     target: [{ target: 'AppImage', arch: ['x64'] }, { target: 'deb', arch: ['x64'] }],

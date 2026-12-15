@@ -75,14 +75,21 @@ jobs:
         if: matrix.name == 'windows'
         shell: pwsh
         timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $setup = (Get-Item desktop/dist/*-setup.exe).FullName
           $app = "$env:LOCALAPPDATA\Programs\BVE-9100"
-          foreach ($time in 'new', 'update') {
+          # over 1.3.2, which had an installer of its own
+          gh release download v1.3.2 -p '*-setup.exe' -O old-setup.exe
+          Start-Process ./old-setup.exe /S -Wait
+          if (!(Test-Path "$app\Uninstall.exe")) { throw 'the old version is not installed' }
+          foreach ($time in 'over the old version', 'update') {
             $p = Start-Process $setup /S -Wait -PassThru
             if ($p.ExitCode -ne 0 -or !(Test-Path "$app\BVE-9100.exe")) { throw "install ($time): $($p.ExitCode)" }
           }
           if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\BVE-9100.lnk")) { throw 'not in the Start menu' }
+          if ((Test-Path "$app\Uninstall.exe") -or (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\BVE-9100')) { throw 'the old version stays' }
           node scripts/headless/app-smoke.mjs "$app\BVE-9100.exe" desktop/dist/windows.png
           if ($LASTEXITCODE -ne 0) { throw 'it does not work' }
           Start-Process "$app\Uninstall BVE-9100.exe" /S -Wait
