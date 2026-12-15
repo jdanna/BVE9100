@@ -4,9 +4,10 @@ import { MixerLink } from './mixerLink'
 import ExportTape from './ExportTape'
 import MixerPanel from './MixerPanel'
 import Players from './Players'
-import Recorder from './Recorder'
+import Recorder, { TapeTools } from './Recorder'
 import { recordTape } from './recordTape'
 import { sound } from './sound'
+import SwitcherPanel from './SwitcherPanel'
 import { tapePlayer } from './tapePlayer'
 import Viewers from './Viewers'
 import { platform as api } from './platform'
@@ -16,9 +17,10 @@ import ui from './ui.module.css'
 const MAX_LOG_LINES = 2000
 const KEYBOARDS: KeyboardKind[] = ['full', 'mini', 'bbc']
 const KEYBOARD_NAMES: Record<KeyboardKind, string> = { full: 'Full', mini: 'Mini', bbc: 'BBC' }
-const MIXER_WIDTH = 292
+const DISPLAY_SHAPE = 0.612 // height / width of the editor's display
+const KEYBOARD_SHAPE = 0.21 // of the full keyboard, until the page tells
 const NO_GPI = [false, false, false, false]
-const SECTIONS: [Section, string][] = [['players', 'Players'], ['recorder', 'Recorder'], ['mixer', 'Mixer'], ['display', 'Display'], ['keyboard', 'Keyboard'], ['log', 'Log']]
+const SECTIONS: [Section, string][] = [['players', 'Players'], ['recorder', 'Recorder'], ['switcher', 'Switcher'], ['mixer', 'Mixer'], ['display', 'Display'], ['keyboard', 'Keyboard'], ['log', 'Log']]
 
 function statusText(state: EmulatorState): string {
   if (state.phase === 'stopped') return 'Stopped'
@@ -27,12 +29,21 @@ function statusText(state: EmulatorState): string {
   return state.phase === 'external' ? `Connected to the emulator on port ${state.port}` : 'Running'
 }
 
+/** How wide the viewers, switcher and mixer are: what the display and keyboard leave when they fill the window's height,
+ *  or more where the viewers would leave more of the height empty than those do. cqw, cqh: the workspace's size. */
+function sideWidth(display: boolean, keyboard: number, viewers: boolean): string {
+  const wanted = '(100cqh - 745px) * 1.78' // two rows of 16:9 viewers over the panels
+  if (!display) return `clamp(500px, ${wanted}, 50cqw)`
+  const left = `100cqw - (100cqh - 34px) / ${(DISPLAY_SHAPE + keyboard).toFixed(3)}`
+  return viewers ? `max(500px, ${left}, ((${left}) * 2 + ${wanted}) / 3)` : `max(500px, ${left})`
+}
+
 export default function App(): JSX.Element | null {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [state, setState] = useState<EmulatorState | null>(null)
   const [lines, setLines] = useState<string[]>([])
   const [error, setError] = useState('')
-  const [keyboardTop, setKeyboardTop] = useState(0) // where the keyboard starts in the emulator's page
+  const [keyboardShape, setKeyboardShape] = useState(KEYBOARD_SHAPE)
   const [sourceKeys, setSourceKeys] = useState(false)
   const [palette, setPalette] = useState(false)
   const [gpi, setGpi] = useState(NO_GPI)
@@ -81,8 +92,8 @@ export default function App(): JSX.Element | null {
   const showView = useCallback(() => {
     const page = frame.current?.contentWindow
     if (!page || !settings || !state) return
-    const { display, keyboard, mixer } = settings.sections
-    tellPage({ bveView: { screen: display, keyboard: keyboard ? settings.keyboard : 'off', beside: mixer ? MIXER_WIDTH : 0 } })
+    const { display, keyboard } = settings.sections
+    tellPage({ bveView: { screen: display, keyboard: keyboard ? settings.keyboard : 'off' } })
     page.focus() // so typing goes to the editor
   }, [settings, state?.port])
 
@@ -106,6 +117,12 @@ export default function App(): JSX.Element | null {
     tapePlayer.update(state)
   }, [state, settings?.tapes])
 
+  // The form is the recorder's, so that has to show
+  const blackTape = (): void => {
+    setSettings((s) => s && { ...s, sections: { ...s.sections, recorder: true }, viewers: { ...s.viewers, showing: 'R' } })
+    setBlacking(true)
+  }
+
   const latest = useRef(settings)
   latest.current = settings
   useEffect(() =>
@@ -117,8 +134,7 @@ export default function App(): JSX.Element | null {
       else if (command === 'redo') recordTape.redo()
       else if (command === 'export') setAsking(true)
       else if (command === 'black') {
-        setSettings({ ...now, sections: { ...now.sections, recorder: true } })
-        setBlacking(true)
+        blackTape()
       } else if (command === 'open') {
         attempt(api.openProject().then((opened) => {
           if (!opened) return
@@ -151,12 +167,12 @@ export default function App(): JSX.Element | null {
     }
   }, [])
 
-  // The emulator's page knows where the keyboard is, and the state of its controls in the top bar
+  // The emulator's page knows the state of its controls in the bars
   useEffect(() => {
     const heard = (event: MessageEvent): void => {
       if (!frame.current || event.source !== frame.current.contentWindow) return
-      const { bveKeyboardTop, bveSourceKeys, bvePalette, bveGpi } = event.data ?? {}
-      if (typeof bveKeyboardTop === 'number') setKeyboardTop(bveKeyboardTop)
+      const { bveKeyboardShape, bveSourceKeys, bvePalette, bveGpi } = event.data ?? {}
+      if (typeof bveKeyboardShape === 'number') setKeyboardShape(bveKeyboardShape)
       if (typeof bveSourceKeys === 'boolean') setSourceKeys(bveSourceKeys)
       if (typeof bvePalette === 'boolean') setPalette(bvePalette)
       if (Array.isArray(bveGpi)) setGpi(bveGpi)
@@ -181,6 +197,8 @@ export default function App(): JSX.Element | null {
   const live = state.phase === 'running' || state.phase === 'external'
   const stageOn = sections.display || sections.keyboard
   const monitorsOn = sections.players || sections.recorder
+  const viewersHere = monitorsOn && !settings.viewers.out
+  const panelsOn = sections.switcher || sections.mixer
   const toggle = (name: Section): void => setSettings({ ...settings, sections: { ...sections, [name]: !sections[name] } })
 
   return (
@@ -217,13 +235,6 @@ export default function App(): JSX.Element | null {
           <span className={styles.meta}>{statusText(state)}</span>
         </div>
         <div className={styles.right}>
-          <div className={styles.gpi} role="img" aria-label={`GPI outputs on: ${gpi.flatMap((on, i) => (on ? [i] : [])).join(', ') || 'none'}`} title="GPI outputs 0-3">
-            <span>GPI</span>
-            {gpi.map((on, i) => <i key={i} className={on ? styles.lit : undefined} />)}
-          </div>
-          <button className={ui.btn} aria-pressed={palette} disabled={!pageOn} title="Edit the editor's colour palette" onClick={() => tellPage({ bvePalette: true })}>
-            Palette
-          </button>
           {state.phase === 'stopped' || state.phase === 'starting' ? (
             <button className={ui.btnPrimary} disabled={state.phase === 'starting'} onClick={() => attempt(api.start())}>
               Start emulator
@@ -264,32 +275,39 @@ export default function App(): JSX.Element | null {
         </div>
       )}
       <div className={styles.workspace}>
-        <main className={styles.stage} hidden={!stageOn && !sections.mixer}>
+        <main className={styles.stage} hidden={!stageOn}>
+          <div className={styles.stageBar}>
+            <div className={styles.gpi} role="img" aria-label={`GPI outputs on: ${gpi.flatMap((on, i) => (on ? [i] : [])).join(', ') || 'none'}`} title="GPI outputs 0-3">
+              <span>GPI</span>
+              {gpi.map((on, i) => <i key={i} className={on ? styles.lit : undefined} />)}
+            </div>
+            <button className={ui.btnSmall} aria-pressed={palette} disabled={!pageOn} title="Edit the editor's colour palette" onClick={() => tellPage({ bvePalette: true })}>
+              Palette
+            </button>
+          </div>
           {stageOn && (live ? (
             <iframe ref={frame} className={styles.frame} title="Editor display and keyboard" src={api.editorUrl(state)} onLoad={showView} />
           ) : (
-            <div className={ui.empty} style={{ marginRight: sections.mixer ? MIXER_WIDTH : 0 }}>{state.phase === 'stopped' ? 'The emulator is stopped.' : statusText(state)}</div>
+            <div className={ui.empty}>{state.phase === 'stopped' ? 'The emulator is stopped.' : statusText(state)}</div>
           ))}
-          {sections.mixer && (
-            // in the room the emulator's page leaves beside its display
-            <div className={styles.beside} style={{ width: MIXER_WIDTH, height: stageOn && live && keyboardTop ? keyboardTop : '100%' }}>
-              <MixerPanel state={state} settings={settings.mixer} tapes={settings.tapes}
-                onChange={(change) => setSettings((s) => s && { ...s, mixer: change(s.mixer) })} />
-            </div>
-          )}
         </main>
         {/* kept while hidden: the recorder takes its picture and sound from the players */}
-        <Viewers className={stageOn || sections.mixer ? styles.monitors : styles.monitorsAlone} hidden={!monitorsOn} third={settings.third}
-          viewers={settings.viewers} onChange={(viewers) => setSettings((s) => s && { ...s, viewers })}
-          onKey={({ type, key, code, shiftKey, ctrlKey, altKey }) => tellPage({ bveKeyboard: { type, key, code, shiftKey, ctrlKey, altKey } })}>
-          {sections.recorder && <Recorder state={state} blacking={blacking} onBlacking={setBlacking} onExport={() => setAsking(true)} send={(port, command) => attempt(api.device(port, command))} />}
-          <Players state={state} third={settings.third} onThird={(third) => setSettings({ ...settings, third })} tapes={settings.tapes} hidden={!sections.players} send={(port, command) => attempt(api.device(port, command))}
-            onTapes={(change) => setSettings((s) => s && { ...s, tapes: change(s.tapes) })} />
-        </Viewers>
+        <div className={stageOn ? styles.side : styles.sideAlone} hidden={!panelsOn && !viewersHere}
+          style={stageOn ? { flexBasis: sideWidth(sections.display, sections.keyboard ? keyboardShape : 0, viewersHere) } : undefined}>
+          <Viewers sections={sections} third={settings.third} viewers={settings.viewers} onChange={(viewers) => setSettings((s) => s && { ...s, viewers })}
+            tools={sections.recorder && <TapeTools state={state} onBlack={blackTape} onExport={() => setAsking(true)} />}
+            onKey={({ type, key, code, shiftKey, ctrlKey, altKey }) => tellPage({ bveKeyboard: { type, key, code, shiftKey, ctrlKey, altKey } })}>
+            {sections.recorder && <Recorder state={state} blacking={blacking} onBlacking={setBlacking} send={(port, command) => attempt(api.device(port, command))} />}
+            <Players state={state} third={settings.third} onThird={(third) => setSettings({ ...settings, third })} tapes={settings.tapes} hidden={!sections.players} send={(port, command) => attempt(api.device(port, command))}
+              onTapes={(change) => setSettings((s) => s && { ...s, tapes: change(s.tapes) })} />
+          </Viewers>
+          {sections.switcher && <SwitcherPanel state={state} send={(port, command) => attempt(api.device(port, command))} />}
+          {sections.mixer && <MixerPanel state={state} settings={settings.mixer} tapes={settings.tapes} onChange={(change) => setSettings((s) => s && { ...s, mixer: change(s.mixer) })} />}
+        </div>
         {!SECTIONS.some(([name]) => sections[name]) && <div className={ui.empty}>All sections are hidden. Turn one on in the top bar.</div>}
       </div>
       {sections.log && (
-        <section className={stageOn || monitorsOn || sections.mixer ? styles.log : styles.logOnly}>
+        <section className={stageOn || monitorsOn || panelsOn ? styles.log : styles.logOnly}>
           <div className={ui.sectionHeader}>
             Emulator log
             <span className={ui.spacer} />

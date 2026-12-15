@@ -319,5 +319,4 @@ P1-P3 = B-D and is kept in SRAM.
 HTTP: `GET /devices` returns each device's state. `POST /devices/<port>` with a body of `play`, `stop`,
 `ff`, `rew`, `still`, `rec`, `eject`, `load`, `goto <frame>` (VTR) or `pgm N`, `pst N`, `cut`, `auto [frames]`,
 `trans cut|mix|wipe`, `rate N` (switcher) drives a device from outside the editor. The virtual switcher runs the
-event list on its timeline and counts every take (`take.n` in `/devices`, with type, from, to and length);
-`obs/bve9100_obs.py` follows it, see `docs/obs.md`.
+event list on its timeline and counts every take (`take.n` in `/devices`, with type, from, to and length).

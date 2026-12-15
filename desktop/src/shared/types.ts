@@ -1,4 +1,4 @@
-export type Section = 'players' | 'recorder' | 'mixer' | 'display' | 'keyboard' | 'log'
+export type Section = 'players' | 'recorder' | 'switcher' | 'mixer' | 'display' | 'keyboard' | 'log'
 export type KeyboardKind = 'full' | 'mini' | 'bbc'
 
 export interface Settings {
@@ -9,7 +9,7 @@ export interface Settings {
   mixer: MixerSettings
   /** what the third player's monitor shows: P3, or the MAXINE! on AX1 */
   third: 'P3' | 'AX1'
-  /** the viewers in a window of their own, all in a grid or only one */
+  /** the viewers, all in a grid or only one; out: in a window of their own */
   viewers: { out: boolean; single: boolean; showing: Viewer }
 }
 

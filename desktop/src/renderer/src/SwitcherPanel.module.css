@@ -1,0 +1,21 @@
+/* After Sony's DVS-2000: grey panel, white keys with small black legends, the bus keys under clear caps */
+.panel { --key: clamp(44px, 9cqw, 60px); flex-shrink: 0; display: flex; align-items: stretch; gap: 14px; padding: 10px 12px 6px; background: linear-gradient(#73746e, #666761); border-top: 1px solid #8b8c86; color: #f2f2ee; font-family: Helvetica, Arial, sans-serif; }
+.buses { flex: none; }
+.row { display: flex; padding: 2px; border-radius: 3px; background: #24251f; }
+.legend { display: flex; align-items: center; justify-content: space-between; height: 20px; padding-left: 2px; font-size: 10px; letter-spacing: 0.04em; }
+.legend button { padding: 0 6px; font-family: inherit; line-height: 14px; color: #f2f2ee; background: #4b4c47; border-color: #8b8c86; }
+
+.button, .crosspoint { --cap: #f3f2ec; --low: #d3d2ca; color: #1d1d1b; font-family: inherit; font-size: 10px; line-height: 1.25; text-align: center; }
+.button { width: var(--key); height: var(--key); border-radius: 4px; background: linear-gradient(var(--cap), var(--low)); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 #00000026, 0 2px 2px #000a; }
+.crosspoint { position: relative; width: var(--key); height: var(--key); border-radius: 3px; background: linear-gradient(#e4e4de, #b4b4ac); box-shadow: inset 0 0 0 1px #ffffff80, inset 0 -4px 3px #00000030, 0 0 0 1px #24251f; }
+.crosspoint span { position: absolute; inset: 4px 4px 7px; display: flex; align-items: center; justify-content: center; border-radius: 7px; background: radial-gradient(ellipse at 50% 40%, var(--cap) 45%, var(--low)); box-shadow: 0 0 2px #00000060; }
+.button:hover:enabled, .crosspoint:hover:enabled { filter: brightness(1.06); }
+.button:active:enabled, .crosspoint:active:enabled { transform: translateY(1px); filter: brightness(0.92); }
+.button:disabled, .crosspoint:disabled { cursor: default; }
+[data-lit='pgm'] { --cap: #ff9c86; --low: #ee4a36; font-weight: 700; }
+[data-lit='pst'] { --cap: #b5f2bd; --low: #52c070; font-weight: 700; }
+.crosspoint[data-lit='pgm'] { background: linear-gradient(#f3a597, #c4402f); }
+.crosspoint[data-lit='pst'] { background: linear-gradient(#b9e3bf, #4a9a60); }
+
+.transition { flex: none; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; padding-bottom: 20px; }
+.inset { display: flex; gap: 8px; padding: 2px 6px; border-radius: 3px; background: #35362f; }

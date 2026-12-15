@@ -4,7 +4,7 @@ import styles from './Monitor.module.css'
 
 const [WIDTH, HEIGHT] = [640, 360]
 
-/** AX1: the MAXINE!'s fill. The switcher panel (Recorder) keys it over the program. */
+/** AX1: the MAXINE!'s fill. The switcher (SwitcherPanel) keys it over the program. */
 export default function LiveSource({ choice, selected, onSelect }: { choice: JSX.Element; selected: boolean; onSelect(): void }): JSX.Element {
   const { state } = useLiveKey()
   const canvas = useRef<HTMLCanvasElement>(null)

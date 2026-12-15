@@ -26,7 +26,7 @@ const PLACES: Places = app.isPackaged
       memory: join(root, 'web/defaults/sram.bin'), run: join(root, 'work/run')
     }
 const DEFAULTS: Settings = {
-  sections: { players: true, recorder: true, mixer: true, display: true, keyboard: true, log: false },
+  sections: { players: true, recorder: true, switcher: true, mixer: true, display: true, keyboard: true, log: false },
   keyboard: 'full',
   tapes: {},
   mixer: { fader: [0, 0, 0, 0], mute: [false, false, false, false], patch: {}, monitor: 0.8, pair: '1/2' },
@@ -237,6 +237,7 @@ function createWindow(): void {
         submenu: [
           toggle('Players', 'players', '1'),
           toggle('Recorder', 'recorder', '2'),
+          toggle('Switcher', 'switcher', '8'),
           toggle('Mixer', 'mixer', '3'),
           toggle('Display', 'display', '4'),
           toggle('Keyboard', 'keyboard', '5'),

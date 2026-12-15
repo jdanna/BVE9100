@@ -270,8 +270,7 @@ void Machine::hle_keyassign_default() {
 }
 // AX1, AX2 and BLK have no switcher crosspoint until one is set (INIT > ASSIGN, second page, VIDEO EFF), so the editor
 // sends crosspoint FF for them and a CUT to BLACK does nothing. When the switcher is connected and they are still
-// unassigned, give them crosspoints 8, 9 and 10, after P1-P6 on 2-7 (the OBS script makes its BLACK / AX1 / AX2 scenes
-// on those). The table is in the battery SRAM: 5-byte records (video EFF, video MON, audio EFF, audio MON, -) for P1-P12,
+// unassigned, give them crosspoints 8, 9 and 10, after P1-P6 on 2-7. The table is in the battery SRAM: 5-byte records (video EFF, video MON, audio EFF, audio MON, -) for P1-P12,
 // AX1, AX2, BLK and EFF, AX1's at 0x00806156; FF = unassigned. The editor keeps no checksum over it.
 void Machine::hle_xpt_defaults() {
     bool sw = false;

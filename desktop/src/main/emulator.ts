@@ -6,7 +6,7 @@ import { join } from 'path'
 import type { Readable, Writable } from 'stream'
 import type { Device, EditLog, EmulatorPhase, EmulatorState } from '@shared/types'
 
-const FIRST_PORT = Number(process.env['BVE_PORT']) || 8090 // (tests use others) what npm start uses, and the OBS script's default
+const FIRST_PORT = Number(process.env['BVE_PORT']) || 8090 // (tests use others) what npm start uses
 const LAST_PORT = FIRST_PORT + 9
 const POLL_MS = 33 // the players follow the decks
 const STOP_MS = 10_000

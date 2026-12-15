@@ -69,97 +69,101 @@ export default function MixerPanel({ state, settings, tapes, onChange }: Props):
 
   return (
     <aside className={styles.panel} aria-label="Audio mixer">
-      <div className={ui.sectionHeader}>
-        Patch bay
-        <span className={ui.spacer} />
-        <button className={ui.btnSmall} onClick={() => onChange((s) => ({ ...s, patch: {} }))}>Straight</button>
-      </div>
-      {/* as on Sony's DMX-E3000: sources left to right, the channels they feed top to bottom, orange = on program */}
-      <table className={styles.patch}>
-        <thead>
-          <tr>
-            <td />
-            {PATCHED.map(([port, name]) => <th key={port} colSpan={CHANNELS} className={styles.band}>{name}</th>)}
-          </tr>
-          <tr>
-            <td />
-            {PATCHED.map(([port]) => NUMBERS.map((track) => <th key={port + track} className={styles.band}>{track + 1}</th>))}
-          </tr>
-        </thead>
-        <tbody>
-          {NUMBERS.map((channel) => (
-            <tr key={channel}>
-              <th>A{channel + 1}</th>
-              {PATCHED.map(([port, name]) =>
-                NUMBERS.map((track) => {
-                  const on = routed(settings.patch[port] ?? STRAIGHT, channel, track)
-                  const present = !tapes[port] || track < (tapes[port].tracks ?? 2)
-                  const look = !on ? styles.key : onProgram(port, channel) ? styles.program : styles.patched
-                  return (
-                    <td key={port + track} className={styles.band}>
-                      <button className={present ? look : `${look} ${styles.absent}`} aria-pressed={on} aria-label={`${name} track ${track + 1} to A${channel + 1}`}
-                        title={`${name} track ${track + 1} to A${channel + 1}${present ? '' : ' (not in this file)'}`}
-                        onClick={() => onChange((s) => ({ ...s, patch: { ...s.patch, [port]: toggleRoute(s.patch[port] ?? STRAIGHT, channel, track) } }))} />
-                    </td>
-                  )
-                })
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className={ui.sectionHeader}>
-        Audio mixer
-        <span className={ui.spacer} />
-        <Help label="Mixer crosspoints">
-          <h3>Mixer crosspoints</h3>
-          <Numbers rows={[[1, 'R, what is on the record tape'], [2, 'P1'], [3, 'P2'], [4, 'P3'], [8, 'AX1, silent'], [9, 'AX2, tone'], [10, 'BLK, silence']]} />
-          <p>Type these for the source number in MXMEM. It is for all four channels, and CH-1 to CH-4 or ALL CH then go to it. If you set none, they go to R.</p>
-        </Help>
-      </div>
-      <div className={styles.strips}>
-        <div className={styles.numbers} aria-hidden>
-          <b>&nbsp;</b>
-          <span className={styles.source}>&nbsp;</span>
-          <div className={styles.throw}>
-            {SCALE.map(({ db, up }) => <span key={db} style={{ '--up': up } as CSSProperties}>{db === FADER_OFF ? '∞' : Math.abs(db)}</span>)}
-          </div>
-          <span className={styles.value} />
-          <span className={styles.mute}>&nbsp;</span>
+      <div className={styles.bay}>
+        <div className={ui.sectionHeader}>
+          Patch bay
+          <span className={ui.spacer} />
+          <button className={ui.btnSmall} onClick={() => onChange((s) => ({ ...s, patch: {} }))}>Straight</button>
         </div>
-        {NUMBERS.map((channel) => {
-          const name = `A${channel + 1}`
-          return (
-            <div key={channel} className={styles.strip}>
-              <b>{name}</b>
-              <span className={styles.source} title="Source, from the editor">{source(channel)}</span>
-              <div className={styles.throw}>
-                {SCALE.map(({ db, up }) => <i key={db} className={db ? styles.line : styles.zero} style={{ '--up': up } as CSSProperties} />)}
-                <input type="range" className={styles.fader} aria-label={`${name} fader`} min={0} max={1000} step={1} value={Math.round(dbToTravel(settings.fader[channel]))}
-                  onChange={(e) => setAt('fader', channel, Math.round(travelToDb(Number(e.target.value)) * 10) / 10)} onDoubleClick={() => setAt('fader', channel, 0)} title="Double-click for 0 dB" />
-                {meter(channel, name)}
-              </div>
-              <span className={styles.value}>{dbText(settings.fader[channel])}</span>
-              <button className={settings.mute[channel] ? styles.muted : styles.mute} aria-pressed={settings.mute[channel]} aria-label={`Mute ${name}`} onClick={() => setAt('mute', channel, !settings.mute[channel])}>Mute</button>
-            </div>
-          )
-        })}
-        <div className={styles.monitor}>
-          <b>Mon</b>
-          <span className={styles.source}>L R</span>
-          <div className={styles.throw}>
-            <input type="range" className={styles.master} aria-label="Monitor volume" min={0} max={100} step={1} value={Math.round(settings.monitor * 100)}
-              onChange={(e) => onChange((s) => ({ ...s, monitor: Number(e.target.value) / 100 }))} title="Loudspeakers only; not recorded" />
-            {meter(CHANNELS, 'L')}
-            {meter(CHANNELS + 1, 'R')}
-          </div>
-          <span className={styles.value}>{Math.round(settings.monitor * 100)}%</span>
-          <span className={styles.pair} role="group" aria-label="Monitor channels">
-            {(['1/2', '3/4'] as const).map((pair) => (
-              <button key={pair} aria-pressed={settings.pair === pair} aria-label={`Monitor A${pair.replace('/', ' and A')}`} title={`A${pair.replace('/', ' left, A')} right; not recorded`}
-                onClick={() => onChange((s) => ({ ...s, pair }))}>{pair}</button>
+        {/* as on Sony's DMX-E3000: sources left to right, the channels they feed top to bottom, orange = on program */}
+        <table className={styles.patch}>
+          <thead>
+            <tr>
+              <td />
+              {PATCHED.map(([port, name]) => <th key={port} colSpan={CHANNELS} className={styles.band}>{name}</th>)}
+            </tr>
+            <tr>
+              <td />
+              {PATCHED.map(([port]) => NUMBERS.map((track) => <th key={port + track} className={styles.band}>{track + 1}</th>))}
+            </tr>
+          </thead>
+          <tbody>
+            {NUMBERS.map((channel) => (
+              <tr key={channel}>
+                <th>A{channel + 1}</th>
+                {PATCHED.map(([port, name]) =>
+                  NUMBERS.map((track) => {
+                    const on = routed(settings.patch[port] ?? STRAIGHT, channel, track)
+                    const present = !tapes[port] || track < (tapes[port].tracks ?? 2)
+                    const look = !on ? styles.key : onProgram(port, channel) ? styles.program : styles.patched
+                    return (
+                      <td key={port + track} className={styles.band}>
+                        <button className={present ? look : `${look} ${styles.absent}`} aria-pressed={on} aria-label={`${name} track ${track + 1} to A${channel + 1}`}
+                          title={`${name} track ${track + 1} to A${channel + 1}${present ? '' : ' (not in this file)'}`}
+                          onClick={() => onChange((s) => ({ ...s, patch: { ...s.patch, [port]: toggleRoute(s.patch[port] ?? STRAIGHT, channel, track) } }))} />
+                      </td>
+                    )
+                  })
+                )}
+              </tr>
             ))}
-          </span>
+          </tbody>
+        </table>
+      </div>
+      <div className={styles.desk}>
+        <div className={ui.sectionHeader}>
+          Audio mixer
+          <span className={ui.spacer} />
+          <Help label="Mixer crosspoints">
+            <h3>Mixer crosspoints</h3>
+            <Numbers rows={[[1, 'R, what is on the record tape'], [2, 'P1'], [3, 'P2'], [4, 'P3'], [8, 'AX1, silent'], [9, 'AX2, tone'], [10, 'BLK, silence']]} />
+            <p>Type these for the source number in MXMEM. It is for all four channels, and CH-1 to CH-4 or ALL CH then go to it. If you set none, they go to R.</p>
+          </Help>
+        </div>
+        <div className={styles.strips}>
+          <div className={styles.numbers} aria-hidden>
+            <b>&nbsp;</b>
+            <span className={styles.source}>&nbsp;</span>
+            <div className={styles.throw}>
+              {SCALE.map(({ db, up }) => <span key={db} style={{ '--up': up } as CSSProperties}>{db === FADER_OFF ? '∞' : Math.abs(db)}</span>)}
+            </div>
+            <span className={styles.value} />
+            <span className={styles.mute}>&nbsp;</span>
+          </div>
+          {NUMBERS.map((channel) => {
+            const name = `A${channel + 1}`
+            return (
+              <div key={channel} className={styles.strip}>
+                <b>{name}</b>
+                <span className={styles.source} title="Source, from the editor">{source(channel)}</span>
+                <div className={styles.throw}>
+                  {SCALE.map(({ db, up }) => <i key={db} className={db ? styles.line : styles.zero} style={{ '--up': up } as CSSProperties} />)}
+                  <input type="range" className={styles.fader} aria-label={`${name} fader`} min={0} max={1000} step={1} value={Math.round(dbToTravel(settings.fader[channel]))}
+                    onChange={(e) => setAt('fader', channel, Math.round(travelToDb(Number(e.target.value)) * 10) / 10)} onDoubleClick={() => setAt('fader', channel, 0)} title="Double-click for 0 dB" />
+                  {meter(channel, name)}
+                </div>
+                <span className={styles.value}>{dbText(settings.fader[channel])}</span>
+                <button className={settings.mute[channel] ? styles.muted : styles.mute} aria-pressed={settings.mute[channel]} aria-label={`Mute ${name}`} onClick={() => setAt('mute', channel, !settings.mute[channel])}>Mute</button>
+              </div>
+            )
+          })}
+          <div className={styles.monitor}>
+            <b>Mon</b>
+            <span className={styles.source}>L R</span>
+            <div className={styles.throw}>
+              <input type="range" className={styles.master} aria-label="Monitor volume" min={0} max={100} step={1} value={Math.round(settings.monitor * 100)}
+                onChange={(e) => onChange((s) => ({ ...s, monitor: Number(e.target.value) / 100 }))} title="Loudspeakers only; not recorded" />
+              {meter(CHANNELS, 'L')}
+              {meter(CHANNELS + 1, 'R')}
+            </div>
+            <span className={styles.value}>{Math.round(settings.monitor * 100)}%</span>
+            <span className={styles.pair} role="group" aria-label="Monitor channels">
+              {(['1/2', '3/4'] as const).map((pair) => (
+                <button key={pair} aria-pressed={settings.pair === pair} aria-label={`Monitor A${pair.replace('/', ' and A')}`} title={`A${pair.replace('/', ' left, A')} right; not recorded`}
+                  onClick={() => onChange((s) => ({ ...s, pair }))}>{pair}</button>
+              ))}
+            </span>
+          </div>
         </div>
       </div>
     </aside>

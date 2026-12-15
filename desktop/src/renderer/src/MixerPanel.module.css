@@ -1,6 +1,8 @@
-.panel { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden auto; background: var(--color-surface-1); border-left: 1px solid var(--color-border); }
-.strips { display: flex; flex: 1 1 0; min-height: 210px; max-height: 420px; padding: var(--space-2); }
-.strip { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; background: #0c0c0c; font-size: var(--font-size-sm); }
+.panel { flex: 1 0 264px; max-height: 480px; display: flex; border-top: 1px solid var(--color-border); background: var(--color-surface-1); }
+.bay { flex: none; border-right: 1px solid var(--color-border); }
+.desk { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.strips { display: flex; flex: 1 1 0; min-height: 0; padding: var(--space-2); }
+.strip { flex: 1 1 0; min-width: 0; max-width: 110px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; background: #0c0c0c; font-size: var(--font-size-sm); }
 /* two dark, two grey, and the monitor apart with a red cap, as the masters of Sony's DMX-E3000 */
 .strip:nth-child(n + 4) { background: #3b3c3b; }
 .strip:nth-child(n + 4) .mute:not([aria-pressed="true"]) { border-color: #666; color: var(--color-text-label); }
@@ -46,3 +48,4 @@
 .patched { composes: key; background: radial-gradient(#fbf6a0, #d9cf55); }
 .program { composes: key; background: radial-gradient(#ffc08a, #f0763a); box-shadow: 0 0 5px #f0763a80; }
 .absent { opacity: 0.4; }
+@container (max-width: 580px) { .key { width: 15px; } .numbers { flex-basis: 18px; } }

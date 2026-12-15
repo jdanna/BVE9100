@@ -19,17 +19,6 @@
   #fkmode i::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:#ccc; transition:left .12s; }
   #fkmode input:checked + i { background:#3d6fa8; }
   #fkmode input:checked + i::after { left:16px; }
-  #obstape { display:flex; align-items:center; gap:8px; padding:2px 8px; border:1px solid #333; border-radius:4px; background:#181818; }
-  #obstape[hidden] { display:none; }
-  #obstape .lamp { width:10px; height:10px; border-radius:50%; background:#3a1512; box-shadow:inset 0 0 2px #000; }
-  #obstape .lamp.armed { background:#6b2620; }
-  #obstape .lamp.rec { background:#ff3b2f; box-shadow:0 0 6px #ff3b2f; }
-  #obstape .name { color:#bbb; letter-spacing:1px; font-size:11px; }
-  #obstape .info { color:#9ab; font-family:monospace; font-size:12px; cursor:default; white-space:nowrap; }
-  #obstape .msg { color:#aaa; font-size:12px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #obstape .msg.err { color:#f88; }
-  #obstape label { display:flex; align-items:center; gap:5px; color:#aaa; cursor:pointer; }
-  #obstape button { padding:2px 8px !important; font-size:12px; }
   #gpibox { display:flex; align-items:center; gap:5px; padding:2px 8px; border:1px solid #333; border-radius:4px; background:#181818; color:#bbb; font-size:11px; letter-spacing:1px; cursor:default; }
   #gpibox[hidden] { display:none; }
   #gpibox i { width:9px; height:9px; border-radius:50%; background:#3a3012; box-shadow:inset 0 0 2px #000; font-style:normal; }
@@ -128,6 +117,11 @@
   /* the name sits in a gap between the keys, so it takes no row of its own */
   #kbd .brand { position:absolute; left:749px; top:14px; width:378px; height:30px; margin:0; align-items:center; font-size:12px; letter-spacing:1px; white-space:nowrap; }
   #kbd.bbc .brand { left:430px; width:545px; top:77px; height:24px; }
+  /* in the app the screen and keyboard fill their pane edge to edge */
+  body.embed #screenwrap { padding:0; } body.embed canvas#screen { border:0; border-radius:0; }
+  body.embed #kbdwrap { background:var(--panel); } body.embed #kbdwrap:has(.bbc) { background:#53554f; }
+  body.embed #kbd { margin:0 auto; padding:7px 8px 8px; border-radius:0; box-shadow:none; }
+  body.embed #kbd .brand { left:741px; top:11px; } body.embed #kbd.bbc .brand { left:422px; top:74px; }
   #kinds { display:flex; }
   #kinds[hidden], body.mobile #kinds { display:none; }
   #top #kinds button { border-radius:0; } #top #kinds button + button { border-left:0; } #top #kinds button[aria-pressed=true] { background:#d9d7cf; color:#1a1a1a; }
@@ -155,7 +149,7 @@
 </style>
 </head>
 <body>
-<div id="top"><b>BVE-9100</b><div id="obstape" hidden title="Record tape in OBS Studio (obs/bve9100_obs.py): each edit the editor records is recorded by OBS as a segment of the record tape; Export conforms them into one file"><span class="lamp" id="otlamp"></span><span class="name">OBS TAPE</span><label title="Record the editor's edits in OBS"><input type="checkbox" id="otarm">Record edits</label><span class="info" id="otinfo">empty</span><button id="otundo" title="Remove the last segment from the tape (the OBS recording is kept)">Undo</button><button id="otclear" title="Empty the tape (the OBS recordings are kept)">Clear</button><button id="otexport" title="Conform the tape into one file with ffmpeg">Export</button><span class="msg" id="otmsg"></span></div><div id="gpibox" hidden title="GPI outputs 0-3 (SETUP GPI events, GPI mode TEST FIRE). Each pulse is also sent to the MAXINE! emulator (--gpi-udp)."><span>GPI</span><i></i><i></i><i></i><i></i></div><span style="flex:1"></span><label id="fkmode" title="What your computer's F1-F10 keys do: the BKE-9400A F1-F8 keys (F9-F12 = PF1-PF4), or the source keys R, P1-P6, AUX1, AUX2, BLACK (Esc = R, F1-F6 = P1-P6, F7/F8 = AUX1/AUX2, F9 = BLACK; Shift gives the F keys and INIT). Shift+Space switches."><span>F keys</span><input type="checkbox" id="fksrc"><i></i><span>Source</span></label><button id="kbdtoggle" hidden>Hide keyboard</button><div id="kinds" hidden role="group" aria-label="Keyboard layout"><button data-kind="full" title="The BKE-9400A keyboard">Full</button><button data-kind="mini" title="The same keys in five rows, without the digits and letters typed on the computer's keyboard">Mini</button><button data-kind="bbc" title="The dedicated layout, as on the BBC's keyboard">BBC</button></div><button id="palbtn" title="Edit the editor's colour palette and inject it into SRAM">Palette</button></div>
+<div id="top"><b>BVE-9100</b><div id="gpibox" hidden title="GPI outputs 0-3 (SETUP GPI events, GPI mode TEST FIRE). Each pulse is also sent to the MAXINE! emulator (--gpi-udp)."><span>GPI</span><i></i><i></i><i></i><i></i></div><span style="flex:1"></span><label id="fkmode" title="What your computer's F1-F10 keys do: the BKE-9400A F1-F8 keys (F9-F12 = PF1-PF4), or the source keys R, P1-P6, AUX1, AUX2, BLACK (Esc = R, F1-F6 = P1-P6, F7/F8 = AUX1/AUX2, F9 = BLACK; Shift gives the F keys and INIT). Shift+Space switches."><span>F keys</span><input type="checkbox" id="fksrc"><i></i><span>Source</span></label><button id="kbdtoggle" hidden>Hide keyboard</button><div id="kinds" hidden role="group" aria-label="Keyboard layout"><button data-kind="full" title="The BKE-9400A keyboard">Full</button><button data-kind="mini" title="The same keys in five rows, without the digits and letters typed on the computer's keyboard">Mini</button><button data-kind="bbc" title="The dedicated layout, as on the BBC's keyboard">BBC</button></div><button id="palbtn" title="Edit the editor's colour palette and inject it into SRAM">Palette</button></div>
 <div id="palpanel" hidden>
   <h3><span>VDU COLOUR PALETTE</span><button id="palclose" title="Close">✕</button></h3>
   <select id="palpreset"></select>
@@ -541,7 +535,7 @@ const OX=10, OY=10;
 let lastScr=null, previewPal=null;   // previewPal: palette editor preview (6-bit RGB x 16) or null
 // Mobile layout (see the body.mobile styles): a touch screen. A desktop browser keeps the full keyboard at any size.
 const COARSE=window.matchMedia('(pointer: coarse)');
-let VIEW={screen:true, keyboard:'full', beside:0};   // keyboard: 'full' | 'mini' | 'bbc' | 'off'; beside: pixels left free right of the screen
+let VIEW={screen:true, keyboard:'full'};   // keyboard: 'full' | 'mini' | 'bbc' | 'off'
 const EMBED=!window.BVE_WEB && new URLSearchParams(location.search).has('embed');
 let lastKz=0;   // the keyboard's zoom at the last layout (0: not the mobile layout)
 function layout(){
@@ -561,16 +555,13 @@ function layout(){
   } else {
     // natural size, shrunk only if it does not fit the window width or would take over 60% of the height
     // (with the screen hidden the keyboard has the window to itself, and may grow)
-    const most=document.body.classList.contains('embed') ? 1.5 : 1, side=VIEW.screen ? 0 : VIEW.beside;
-    kz=VIEW.screen ? Math.min(most, (W-20)/kw, (most>1 ? 0.5 : 0.6)*H/kh)
-                   : Math.min(1.5, (W-side-20)/kw, (H-document.getElementById('top').offsetHeight-20)/kh);
+    const embed=document.body.classList.contains('embed'), most=embed ? 1.5 : 1, edge=embed ? 0 : 20;
+    kz=VIEW.screen ? Math.min(most, (W-edge)/kw, (most>1 ? 0.5 : 0.6)*H/kh)
+                   : Math.min(1.5, (W-edge)/kw, (H-document.getElementById('top').offsetHeight-edge)/kh);
     if(!(kz>0 && isFinite(kz))) kz=1;   // keyboard hidden
   }
   kbd.style.zoom=kz;
-  for(const id of ['top','screenwrap']) document.getElementById(id).style.marginRight=VIEW.beside+'px';
-  const apart=VIEW.beside && !VIEW.screen;
-  kwrap.style.marginLeft=apart ? '0' : ''; kwrap.style.marginRight=apart ? VIEW.beside+'px' : '';
-  tellApp({bveKeyboardTop:VIEW.screen && VIEW.keyboard!=='off' ? Math.floor(kwrap.getBoundingClientRect().top) : H});
+  if(kw) tellApp({bveKeyboardShape:kh/kw});
   // whenever the mobile keyboard is laid out afresh (a new size), start it at its main block (the left block is a
   // swipe away)
   if(mobile && kz!==lastKz){ const m=document.getElementById('main');
@@ -587,11 +578,12 @@ function layout(){
   // On a phone, rounding down would leave the screen short of its pane by up to a pixel a cell, so the cells are
   // rounded up instead and the picture scaled down by the browser to fill the pane exactly (at a phone's pixel
   // density that costs no sharpness).
-  const round=mobile ? Math.ceil : Math.floor;
+  // (The app's pane is filled the same way.)
+  const fill=mobile || EMBED, round=fill ? Math.ceil : Math.floor;
   const cw=Math.max(1, round(CW*k*dpr)), ch=Math.max(1, round(CH*k*dpr));
   const mx=Math.round(cw*OX/CW), my=Math.round(ch*OY/CH);
   cv.width=cw*SW/CW+2*mx; cv.height=ch*SH/CH+2*my;
-  if(mobile){ cv.style.width=(k*(SW+2*OX))+'px'; cv.style.height=(k*(SH+2*OY))+'px'; }
+  if(fill){ cv.style.width=(k*(SW+2*OX))+'px'; cv.style.height=(k*(SH+2*OY))+'px'; }
   else { cv.style.width=(cv.width/dpr)+'px'; cv.style.height=(cv.height/dpr)+'px'; }
   ctx.setTransform(cw/CW,0,0,ch/CH,mx,my);
   if(lastScr) render(lastScr);
@@ -779,7 +771,8 @@ function render(scr){
   // overscan margin: the most common cell background on the screen
   { const n={}; let best='#000', bn=0;
     if(scr.pal) for(const row of scr.rows) for(const cell of row){ const b=(cell[2]>>8)&15; n[b]=(n[b]||0)+1; if(n[b]>bn){ bn=n[b]; best=pal[b]; } }
-    ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle=best; ctx.fillRect(0,0,cv.width,cv.height); ctx.restore(); }
+    ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle=best; ctx.fillRect(0,0,cv.width,cv.height); ctx.restore();
+    if(EMBED) document.getElementById('screenwrap').style.background=best; }   // what whole-pixel cells leave of the pane
   ctx.fillStyle='#000'; ctx.fillRect(0,0,SW,SH);
   ctx.textBaseline='middle'; ctx.lineWidth=2;
   const blocks=transitionBlocks(scr.rows), skip=new Set();
@@ -813,10 +806,10 @@ async function tick(){
 }
 // Which parts show. On its own page the keyboard's layout is picked in the top bar and remembered in this
 // browser; the desktop app (desktop/) loads the page as /?embed, which has no top bar: the app has
-// those controls in its own, works them with messages, and is told their state and where the keyboard starts.
+// those controls in its own, works them with messages, and is told their state and the keyboard's shape.
 const KINDS=['full','mini','bbc'];
 function setView(v){
-  VIEW={screen:v.screen!==false, keyboard:[...KINDS,'off'].includes(v.keyboard) ? v.keyboard : 'full', beside:v.beside||0};
+  VIEW={screen:v.screen!==false, keyboard:[...KINDS,'off'].includes(v.keyboard) ? v.keyboard : 'full'};
   const kind=VIEW.keyboard, $=id=>document.getElementById(id);
   document.querySelectorAll('#kinds button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.kind===kind));
   document.body.classList.toggle('noscreen', !VIEW.screen);
@@ -827,7 +820,6 @@ function setView(v){
     $(kind+'blocks').appendChild(far);
     Object.assign(far.style, kind==='bbc' ? {left:'1293px',top:bbcY(2)+'px',width:'280px'} : {left:'',top:'',width:''});
   }
-  document.getElementById('palpanel').style.right=VIEW.beside ? VIEW.beside+12+'px' : '';
   mapKeys(); layout();
 }
 function tellApp(message){ if(EMBED && window.parent!==window) window.parent.postMessage(message,'*'); }
@@ -945,45 +937,6 @@ const PRESETS=[['Sony factory',SONY_PAL], ...TUESDAY.map(([n,c,a])=>[n,schemePal
         counts=st.gpi_count;
         const lit=until.map(t=>now<t); if(told!==lit.join()){ told=lit.join(); tellApp({bveGpi:lit}); } } }catch(e){}
     setTimeout(poll,150); }
-  poll();
-})();
-
-// ---- OBS tape toolbar: shown while the OBS script (obs/bve9100_obs.py) answers on 127.0.0.1:8091 (?obs=PORT to change)
-(function(){
-  if(window.BVE_WEB) return;
-  const port=new URLSearchParams(location.search).get('obs')||'8091', base=`http://127.0.0.1:${port}/tape`;
-  const $=id=>document.getElementById(id), bar=$('obstape');
-  let timer=null, st=null;
-  function show(s){
-    st=s; bar.hidden=false;
-    $('otarm').checked=s.armed;
-    const rec=s.state==='recording'||s.state==='starting';
-    $('otlamp').className='lamp'+(rec?' rec':s.armed?' armed':'');
-    $('otlamp').title=rec?'OBS is recording this edit':s.armed?'armed: the next edit is recorded':'not recording edits';
-    const n=s.segments.length;
-    $('otinfo').textContent=n?`${n} seg  ${s.span.in}-${s.span.out}`:'empty';
-    $('otinfo').title=n?s.segments.map(g=>`${g.id}: ${g.in} - ${g.out}  ${g.tracks}  (${g.file})`).join('\n')+`\n\nfolder: ${s.folder}`:`folder: ${s.folder}`;
-    const e=s.export, m=$('otmsg'); m.className='msg'; m.title='';
-    if(e.state==='running') m.textContent=`exporting ${Math.round(e.progress*100)}%`;
-    else if(e.state==='done'){ m.textContent='exported '+e.file.split(/[\\/]/).pop(); m.title=e.file; }
-    else if(e.state==='failed'){ m.textContent='export failed'; m.title=e.error; m.className='msg err'; }
-    else m.textContent=s.connected?'':'OBS has no link to the emulator';
-    $('otexport').disabled=e.state==='running'||!n; $('otundo').disabled=!n; $('otclear').disabled=!n;
-  }
-  async function poll(){
-    clearTimeout(timer);
-    try{ const r=await fetch(base,{cache:'no-store'}); show(await r.json()); timer=setTimeout(poll,(st&&st.export.state==='running')?400:1000); }
-    catch(e){ bar.hidden=true; st=null; timer=setTimeout(poll,4000); }
-  }
-  async function cmd(c,body){
-    try{ const r=await fetch(`${base}/${c}`,{method:'POST',body:body||''}); const s=await r.json(); show(s); if(s.message&&r.status!==200){ $('otmsg').textContent=s.message; $('otmsg').className='msg err'; } }
-    catch(e){} poll();
-  }
-  function btn(id,f){ $(id).addEventListener('click',e=>{ e.currentTarget.blur(); f(); }); }
-  $('otarm').addEventListener('change',e=>{ e.target.blur(); cmd('arm',e.target.checked?'on':'off'); });
-  btn('otundo',()=>cmd('undo'));
-  btn('otclear',()=>{ if(confirm('Empty the record tape? The OBS recordings stay on disk.')) cmd('clear'); });
-  btn('otexport',()=>cmd('export'));
   poll();
 })();
 </script>

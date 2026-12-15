@@ -1,6 +1,6 @@
 # Development notes
 
-Technical background for the BVE-9100 emulator. The user guide is the top-level `README.md`.
+Technical background for the BVE-9100 emulator. The user guide is `docs/manual.md`.
 
 No hardware, schematics or ROM dump were available: the machine model was reconstructed by decompiling
 the firmware with Ghidra (the kernel ships with a full symbol table) and from Sony documentation found
@@ -28,8 +28,7 @@ online. See `docs/hardware.md` for the reconstructed memory map and `docs/firmwa
 * RS-422 interface boards with virtual VTRs and a switcher (`src/devices/rs422.cpp`, `idc_peers.cpp`,
   protocol in `docs/rs422-idc.md`): timecode, transport, GO TO, jog/shuttle, PREVIEW and recorded edits work;
   the switcher takes live crosspoints and runs each edit's timed cuts, mixes and wipes. The SWMEM
-  and MXMEM menus are our own (`tools/mkdlg.py`), and their events run in previews and edits. `obs/bve9100_obs.py`
-  links OBS Studio (`docs/obs.md`).
+  and MXMEM menus are our own (`tools/mkdlg.py`), and their events run in previews and edits.
 * Not yet: the DSC-63 character-generator ROM (the browser UI draws the text fonts and the boot title with system
   fonts, and the SONY wallpaper and BVE-9100 wordmark from vector outlines made by `tools/gen_cg.py`, see
   `docs/hardware.md`), hard disk.
@@ -62,6 +61,46 @@ and prints the DSC-63 text screen. Useful options: `-vv` device log, `--profile`
 kernel symbol names (`--syms work/raw/rmsbdy.abs`), `--tp HEX` tracepoints, `--trace-from HEX`,
 `--screen 500` to redraw the screen every 500 ms of emulated time, `--vram-dump FILE`.
 
+## Running it in the browser
+
+`npm start` rebuilds if the source changed, then runs `./run_ui.sh`. `PORT=9000 npm start` picks another port, and `npm start --
+--no-swmem` passes any emulator option through. The machine (setup, device assignment, EDL) is kept in `work/run/sram.bin` when
+you stop it with Ctrl-C. Delete that file to start from a new machine (`web/defaults/sram.bin`), the same as in the desktop app
+and the web version.
+
+Each GPI pulse goes as a `gpi N` UDP datagram to 127.0.0.1:49100. `--gpi-udp HOST:PORT` sends to another target, `--gpi-base N`
+changes the first input number and `--no-gpi-udp` turns it off.
+
+### Control over HTTP
+
+```sh
+curl http://127.0.0.1:8090/devices                               # state of every deck and the switcher
+curl -X POST -d play  http://127.0.0.1:8090/devices/B            # put P1 (port B) in play
+curl -X POST -d "cue 108000" http://127.0.0.1:8090/devices/B     # cue to frame 108000 (01:00:00:00)
+curl -X POST -d "pgm 3" http://127.0.0.1:8090/devices/E          # switcher: crosspoint 3 to program
+curl -X POST -d +20   http://127.0.0.1:8090/dial                 # turn the search dial
+curl http://127.0.0.1:8090/palette                               # VDU color palette (16 x 6-bit r g b)
+curl -X POST -d "63 63 63  63 0 0 ..." http://127.0.0.1:8090/palette   # inject 48 values into SRAM
+```
+
+## Web version
+
+The emulator builds to WebAssembly and runs as a static site. Each browser keeps its own machine in IndexedDB. Building it needs
+Node and [Emscripten](https://emscripten.org/) in `~/emsdk`:
+
+```sh
+git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+(cd ~/emsdk && ./emsdk install latest && ./emsdk activate latest)
+
+npm run snapshot:web   # default machine: sampled from the emulator running on port 8090
+npm run build:web      # builds dist-web/ (BVE_SKIP_EMULATOR=1 reuses the last emulator build)
+npm run preview:web    # serves it at http://127.0.0.1:8091/
+npm run test:web       # boots it in headless Chrome and checks it
+npm run deploy:web     # builds and publishes to Cloudflare Pages (npx wrangler login first)
+```
+
+The Pages project is `bve9100-emulator`. The landing page is `web/landing.html`, and its changelog is `web/CHANGELOG.md`.
+
 ## Layout
 
 ```
@@ -90,8 +129,7 @@ type timecode, SET IN, GO TO) work. PREVIEW, CTRL+REC (single edit) and AUTO REC
 shows device state and `POST /devices/<port>` (body `play`, `stop`, `cue <frame>`, ...) drives a device from
 outside. `GET /edits` (`src/edit_log.cpp`) is the as-run log: for each recording, the tape frames and tracks, the
 switcher's and the audio mixer's takes, the mixer's faders, mutes and patches, and where every deck was, exact to the frame (`npm run test:edits` checks it); `desktop/` builds on
-it. `obs/bve9100_obs.py` uses `/devices` to run OBS media sources as the decks and OBS's program as the switcher
-(`docs/obs.md`). Protocol notes: `docs/rs422-idc.md`.
+it. Protocol notes: `docs/rs422-idc.md`.
 
 ## Desktop app
 
@@ -111,7 +149,8 @@ package:app` makes the package for the system it runs on (`.github/workflows/pac
   `recordTape.ts` gives the recorder the tape's kind (`df 1`).
 * `src/shared/bars.ts` is AX2's picture and tone, drawn by the monitors (`barsPicture.ts`, `sound.ts`) and the export. On the tape it
   is a layer like any other, with a key of its own in place of a file.
-* `src/renderer/src/Viewers.tsx` shows the monitors in the main window or, through a portal, in one of their own.
+* `src/renderer/src/Viewers.tsx` shows the monitors in the main window or, through a portal, in one of their own, in a grid
+  or one at a time. `SwitcherPanel.tsx`, after Sony's DVS-2000, and `MixerPanel.tsx` are under them.
 * `src/main/keyFeed.ts` reads MAXINE! Studio's live feed (`127.0.0.1:49101`: `GET /status`, `GET /video` with a 48-byte header
   and 720x486 BGRK per frame, premultiplied, lower field first), passes it to the window as `media://live/key` and captures it
   to lossless FFV1 while the recorder records. `src/shared/key.ts` places the capture on the tape by its time stamps.

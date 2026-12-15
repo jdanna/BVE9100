@@ -4,7 +4,7 @@ import ui from './ui.module.css'
 
 const GAP = 6
 
-/** A ? button with a note that pops out under it, until another click outside or on the button. Clicks on the emulator's
+/** A ? button with a note that pops out under or over it, until another click outside or on the button. Clicks on the emulator's
  *  page leave it open, so it can be read while typing there. */
 export default function Help({ label, children }: { label: string; children: ReactNode }): JSX.Element {
   const id = useId()
@@ -13,7 +13,9 @@ export default function Help({ label, children }: { label: string; children: Rea
     <>
       <button className={ui.btnSmall} aria-label={label} title={label} {...{ popovertarget: id }} onClick={(event) => {
         const button = event.currentTarget.getBoundingClientRect()
-        note.current!.style.top = `${button.bottom + GAP}px`
+        const below = button.top < window.innerHeight / 2
+        note.current!.style.top = below ? `${button.bottom + GAP}px` : 'auto'
+        note.current!.style.bottom = below ? 'auto' : `${window.innerHeight - button.top + GAP}px`
         note.current!.style.right = `${Math.max(GAP, window.innerWidth - button.right - GAP)}px`
       }}>?</button>
       <div ref={note} id={id} className={styles.note} {...{ popover: 'auto' }}>{children}</div>

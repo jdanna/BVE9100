@@ -104,7 +104,7 @@ protected:
     uint8_t cue_mode_ = 0x14;                      // the edit's cue command, 22 14 or 22 20: AUTOX looks for it in the status
     bool rolled_ = false, edit_done_ = false, rec_armed_ = false, synced_ = false;
     uint8_t preset_ = 0;          // last edit preset byte (42 06): bit 7 = recorder armed, low bits = tracks
-    // recordings, for outside clients (the OBS script records each one): number, tape frames from / to (-1 while still
+    // recordings, for outside clients: number, tape frames from / to (-1 while still
     // recording), the tracks (edit_tracks bits; all for a manual REC) and whether it was a manual REC rather than an edit
     uint64_t rec_n_ = 0; double rec_from_ = 0, rec_to_ = 0; uint8_t rec_tracks_ = 0; bool rec_manual_ = false;
     void rec_start(double at, bool manual) {
@@ -130,7 +130,7 @@ protected:
 // (MONITOR SELECT = PGM: 21 40 ...) and, for each preview / edit, a list of timed events on the edit timeline that
 // the IDC runs itself once the timeline is started with 40 00 (as the VTR IDCs do): crosspoint events (41 40, with
 // the transition type), transition starts (41 50, rate in fields) and wipe patterns (41 60). See docs/rs422-idc.md.
-// Every take (cut or transition start) bumps take_, so an outside client polling /devices (the OBS script) can
+// Every take (cut or transition start) bumps take_, so an outside client polling /devices can
 // follow each one.
 class VirtualSwitcher : public IdcDevice {
 public:

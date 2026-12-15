@@ -1,3 +1,9 @@
+## 1.3.1
+- Desktop: viewers at the top right, 2×2 or one at a time, with the switcher and mixer below them
+- Desktop: switcher panel in the style of the Sony DVS-2000
+- Desktop: the display and keyboard fill the width of their pane, and the layout adapts to the size of the window
+- The OBS Studio script and toolbar are gone: the desktop app records and exports by itself
+
 ## 1.3.0
 - Emulated switcher and mixer now have SWMEM and MXMEM definitions
 - New desktop app: use video files as three tape decks, a recorder with pre-read, a switcher and a four-track mixer
