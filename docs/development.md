@@ -210,6 +210,8 @@ npm run test:package     # starts the package and takes a picture (scripts/headl
 | Linux | `BVE-9100-<version>-linux-x64.AppImage` and `.deb` (installs in `/opt/BVE-9100`) | Ubuntu 22.04, with the packages that the workflow installs |
 
 * The version is in `desktop/package.json` only.
+* Windows: the build scripts run cmake, gcc and sh from MSYS2 UCRT64 in `C:\msys64` (`MSYS2_ROOT` for another folder)
+  through `scripts/msys2.mjs`, so they work from PowerShell as well as from an MSYS2 shell. `npm run setup` installs them.
 * Run the workflow: push a branch `package/<name>`, push a tag `v*` (it also makes a draft release with the packages), or start
   it by hand. ffmpeg is cached on the key of `scripts/build-ffmpeg.sh`.
 * `scripts/build-ffmpeg.sh` has a twin in MAXINE! Studio with the same layout: a pinned commit, a build key (`.build-key`), the
