@@ -4,6 +4,13 @@
 
 Load a video on P1, P2 or P3. The timecode under a player is that of its first picture. Change it to match your source.
 
+Everything is NTSC: 720x486, 29.97 frames a second, interlaced, lower field first. All monitors show that frame at 4:3. A video keeps its true shape, also when its pixels are square, as in HD.
+
+- **16:9 videos** are letterboxed. Turn on **Center cut**, over the monitors, to fill the frame with their middle and lose their sides. The videos on the decks change at once. Each recording keeps the framing it was made with.
+- **4:3 videos** fill the frame.
+- **NTSC videos** (720x486, or 720x480 from DV or DVD) go in line for line, so both fields stay as they were. A 720x480 picture has 4 black lines above it and 2 below.
+- **Progressive videos**, and HD, show each frame as two fields of the same moment.
+
 **Black tape...** makes a tape for the recorder, black with timecode. Choose drop-frame or non-drop timecode to match the editor's own setting (INIT, MENU 1, FRAME CONTROL MODE). A capital D or N on the recorder's line means the two differ.
 
 **Tape** shows what is on the tape, and **PGM** what would be recorded. The recorder's monitor changes by itself, as in an edit suite: to **Tape** while the recorder records, and back to **PGM** when the edit ends, after its post-roll. It also goes to **PGM** when you choose a source or the editor starts a preview. While the recorder records, **Tape** shows what goes on the tape: the program on the tracks it records, and the tape on the others. The two buttons, the recorder's transport and its tape strip still change it at any time. **Undo rec** takes the last recording off again.
@@ -12,7 +19,7 @@ Only what the record deck records goes on the tape. Previews, and edits that are
 
 **File > Save Project** keeps the tape, the loaded media and the mixer. It refers to your video files where they are, so don't move them. The EDL stays in the editor's own memory.
 
-**Export...** makes a ProRes 422 HQ file with A1-A4 as separate tracks, or H.264 in stereo with A1 and A3 on the left, A2 and A4 on the right.
+**Export...** makes a ProRes 422 HQ file with A1-A4 as separate tracks, or H.264 in stereo with A1 and A3 on the left, A2 and A4 on the right. Both are 720x486 at 29.97. ProRes is interlaced, lower field first. H.264 is for watching: it has the same lines, but it is marked progressive, because the Mac's H.264 encoder cannot make interlaced video.
 
 ## Editing
 
@@ -44,6 +51,7 @@ A second event on the key takes it off again. **BS** and **FS** step through the
 - **KEY ON** keys it over the program. The key is recorded with the program.
 - KEY edits with AX1 as the foreground do the same from the EDL. MIX IN (F2) fades the key in over the background, and FADE IN (F4) brings the whole keyed picture up from black.
 - Each recording keeps its own copy of the titles in `~/Movies/BVE-9100 keys`, so the tape doesn't need the MAXINE! afterwards.
+- Its picture goes in line for line, so the two fields of its animations stay apart, on the monitors, on the DeckLink and in the export.
 
 ## DeckLink Output
 
@@ -51,9 +59,8 @@ A Blackmagic DeckLink card can play what the recorder's monitor shows, to a real
 
 1. Press **DeckLink** in the top bar.
 2. Choose the card under **Device**. **Off** stops the output.
-3. Choose how the 16:9 picture fills the 4:3 NTSC frame under **Picture**: the middle of it, which the MAXINE! fills exactly; all of it, letterboxed; or all of it squeezed, for a 16:9 monitor.
 
-The card plays NTSC 525i59.94, 8-bit 4:2:2, without sound. It plays what the recorder's monitor shows, **PGM** or **Tape**, also while the recorder is hidden. The light on the button is green while the card plays, and amber after an error. The app chooses the same card again the next time it starts. **Refresh** lists the cards again after you connect one.
+The card plays NTSC 525i59.94, 8-bit 4:2:2, without sound. It plays the app's own frame line for line, so the fields stay as they are. It plays what the recorder's monitor shows, **PGM** or **Tape**, also while the recorder is hidden. The light on the button is green while the card plays, and amber after an error. The app chooses the same card again the next time it starts. **Refresh** lists the cards again after you connect one.
 
 ## GPI
 

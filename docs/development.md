@@ -125,8 +125,27 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
 
 * `src/main/emulator.ts` runs the emulator and polls `/devices` 30 times a second; the emulator's own page (`/?embed`) is
   the display and keyboard. It has no top bar there: the app's has those controls and works them with messages.
-* `src/renderer/src/Players.tsx`, `follow.ts`: a video element per deck that keeps to the deck's position. Formats Chromium
-  cannot play get a preview copy (`src/main/media.ts`).
+* `src/shared/frame.ts` is the one frame standard: NTSC 720x486, 30000/1001, interlaced, lower field first, 10:11 pixels. Every
+  monitor, the program, the tape, the MAXINE! key, the DeckLink output and the export use it. `conform(picture, fit)` gives
+  the crop of a source and its place in the frame, from the source's size and pixel shape (ffprobe, `Media.picture`):
+  * A square-pixel source keeps its true shape on the 10:11 raster. 1920x1080 letterboxed is 720x368 on lines 60-427;
+    centre cut takes the middle 1454 of its 1920 pixels (from pixel 234) and fills 720x486.
+  * Within 2 % of 4:3, a source fills the frame. 640x480 goes to 720x486.
+  * NTSC pictures go line for line: 720x486 as it is, 720x480 on lines 4-483. A file at that size that does not say its pixel
+    shape, or says square pixels, counts as NTSC. 16:9 anamorphic NTSC goes by its shape.
+  * Sizes and places are even, so that the fields and the colour samples stay in step.
+
+  The fit is `Tape.fit`, chosen when a file is loaded on a deck (`Settings.centerCut`, the Center cut checkbox over the
+  monitors). Recordings keep it in their media. Without it a file is letterboxed. `desktop/test/frame.test.ts` has the
+  numbers.
+* Fields: what is already in the frame goes in 1:1, with `imageSmoothingEnabled` off: the MAXINE! key, its captures, the bars,
+  the tape and NTSC files. Each line stays a line of the same field. Cuts, dissolves, the key and fades work pixel by pixel,
+  so they keep the fields too. Other sources are drawn and exported as whole frames, so both fields come from the same moment.
+  Interlaced HD files are deinterlaced (yadif) for the export and for preview copies; a monitor draws a file that Chromium plays
+  directly as it decodes it.
+* `src/renderer/src/Players.tsx`, `follow.ts`: a video element per deck that keeps to the deck's position. The monitor draws it
+  through `conform()` on a canvas of the frame (`frameCanvas.ts`). Formats Chromium cannot play get a preview copy
+  (`src/main/media.ts`); NTSC files and keys keep their lines and fields there.
 * `src/renderer/src/recordTape.ts` takes finished recordings from `GET /edits`, with the media that was loaded at the
   time. Nothing else writes to the tape.
 * `src/shared/tape.ts` works out what is on the tape at any moment: later recordings cover earlier ones on their tracks
@@ -140,24 +159,31 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   or one at a time. `SwitcherPanel.tsx`, after Sony's DVS-2000, and `MixerPanel.tsx` are under them.
 * `src/main/keyFeed.ts` reads MAXINE! Studio's live feed (`127.0.0.1:49101`: `GET /status`, `GET /video` with a 48-byte header
   and 720x486 BGRK per frame, premultiplied, lower field first), passes it to the window as `media://live/key` and captures it
-  to lossless FFV1 while the recorder records. `src/shared/key.ts` places the capture on the tape by its time stamps.
+  to lossless FFV1 while the recorder records. Its raster is the frame, so it goes over the program 1:1, field for field.
+  `src/shared/key.ts` places the capture on the tape by its time stamps.
   Composite = fill + background x (1 - key). `BVE_KEY_PORT` sets another port.
-* The export decodes the original files, mixes pictures (10-bit 4:2:2) and sound itself and encodes once. `desktop/test/
-  export.test.ts` checks every frame and sample of a tape made of numbered pictures.
-* `src/renderer/src/program.ts` composes what the recorder's monitor shows (PGM or Tape) on a 1280x720 canvas, once for each
+* The export decodes the original files, mixes pictures (10-bit 4:2:2) and sound itself and encodes once. Its picture is the
+  frame: each file goes in by `conform()` (ffmpeg crop, scale and pad), NTSC files and keys without yadif. Colours are SMPTE
+  170M. ProRes 422 HQ is coded as two fields, bottom first (`prores_ks -flags +ildct`, also on the Mac, as VideoToolbox's
+  ProRes is progressive). ffprobe calls that `field_order=bt`, as it does for Apple's own NTSC ProRes (`fiel` 2, 14); each
+  frame says `interlaced_frame=1`, `top_field_first=0`. H.264 has the same lines, marked progressive, because the Mac's
+  encoder cannot code fields. `desktop/test/export.test.ts` checks every frame and sample of a tape made of numbered pictures,
+  where 16:9, 4:3 and NTSC files go, and that the lines of NTSC files come out as they went in.
+* `src/renderer/src/program.ts` composes what the recorder's monitor shows (PGM or Tape) on a 720x486 canvas, once for each
   screen refresh while anything wants it: the recorder, and the DeckLink output, which plays it while the recorder is hidden too.
   `src/shared/monitor.ts` switches it by itself from the editor's state: Tape while the recorder records, PGM for the rest
   (a preview, a new source, the end of an edit after its post-roll) (E-E: the program on the tracks it records). Source and switcher changes during an edit, and for
   1.5 s after it, are the editor's own and do not count. It also chooses what the loudspeakers have.
 * DeckLink output: `src/main/decklink.ts` runs `bve-decklink` (`src/decklink/bve_decklink.cpp`, built by CMake beside the
   emulator), which plays NTSC 525i59.94, 8-bit 4:2:2, by the Desktop Video SDK's scheduled playback. `decklinkFeed.ts` sends it
-  `program.ts`'s picture at 30000/1001 a second as 720x486 RGBA, framed by `src/shared/decklink.ts`. Its stdin takes packets
+  `program.ts`'s canvas at 30000/1001 a second as 720x486 RGBA, as it is: line for line, so the fields stay as they are. NTSC
+  plays the lower field first, as the frame has it. Its stdin takes packets
   with a 16-byte header: `BVDF` frames and `BVDC` commands (`decklink list|<name>|off`). It answers with `BVE_DECKLINK_*` lines,
   as MAXINE! Studio's emulator does with `MAXINE_DECKLINK_*`, whose device code it copies. The newest frame wins, and the device
   shows the last one again when none is new. `BVE_DECKLINK_LIST=1` lists the devices and exits (the app uses it while the
   program is not running). `BVE_DECKLINK_DUMP=<file>` adds a device `dump` that writes the frames to a file
   (`ffplay -f rawvideo -pixel_format uyvy422 -video_size 720x486 -framerate 30000/1001 <file>`). `desktop/test/decklink.test.ts`
-  checks the list, the dump and the colours. SDK headers: `vendor/decklink`. Video only; tested without a card on Linux, and
+  checks the list, the dump, the colours and that the lines of the two fields arrive apart. SDK headers: `vendor/decklink`. Video only; tested without a card on Linux, and
   under Wine for the listing (2026-12-15). Real cards: not yet.
 * `src/shared/types.ts` `Platform` is all the interface needs from Electron; a web version only has to implement that.
 
