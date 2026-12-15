@@ -3,7 +3,7 @@
 Runs the original software of the **Sony BVE-9100** in your browser, with an on-screen
 Sony keyboard and virtual tape decks and switcher attached. Live at **[bve.retrograde.tools](https://bve.retrograde.tools)**.
 
-![The emulator: editor screen above, BKE-9400A keyboard below](docs/screenshot.png)
+![The desktop app during AUTO REC: the editor's screen and keyboard, the patch bay and audio mixer, the recorder and three players](docs/desktop-app.png)
 
 ## Setup (once)
 
@@ -17,6 +17,8 @@ npm run build:desktop          # or: cmake -B build && cmake --build build -j
 ```
 
 ## Start
+
+![In the browser: editor screen above, BKE-9400A keyboard below](docs/screenshot.png)
 
 ```sh
 npm start              # rebuilds if the source changed, then runs ./run_ui.sh
