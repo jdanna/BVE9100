@@ -1,0 +1,303 @@
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import type { EmulatorState, KeyboardKind, Mixer, Project, Section, Settings } from '@shared/types'
+import { MixerLink } from './mixerLink'
+import ExportTape from './ExportTape'
+import MixerPanel from './MixerPanel'
+import Players from './Players'
+import Recorder from './Recorder'
+import { recordTape } from './recordTape'
+import { sound } from './sound'
+import { tapePlayer } from './tapePlayer'
+import Viewers from './Viewers'
+import { platform as api } from './platform'
+import styles from './App.module.css'
+import ui from './ui.module.css'
+
+const MAX_LOG_LINES = 2000
+const KEYBOARDS: KeyboardKind[] = ['full', 'mini', 'bbc']
+const KEYBOARD_NAMES: Record<KeyboardKind, string> = { full: 'Full', mini: 'Mini', bbc: 'BBC' }
+const MIXER_WIDTH = 292
+const NO_GPI = [false, false, false, false]
+const SECTIONS: [Section, string][] = [['players', 'Players'], ['recorder', 'Recorder'], ['mixer', 'Mixer'], ['display', 'Display'], ['keyboard', 'Keyboard'], ['log', 'Log']]
+
+function statusText(state: EmulatorState): string {
+  if (state.phase === 'stopped') return 'Stopped'
+  if (state.phase === 'stopping') return 'Saving and stopping…'
+  if (state.phase === 'starting' || !state.ready) return 'Booting…'
+  return state.phase === 'external' ? `Connected to the emulator on port ${state.port}` : 'Running'
+}
+
+export default function App(): JSX.Element | null {
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [state, setState] = useState<EmulatorState | null>(null)
+  const [lines, setLines] = useState<string[]>([])
+  const [error, setError] = useState('')
+  const [keyboardTop, setKeyboardTop] = useState(0) // where the keyboard starts in the emulator's page
+  const [sourceKeys, setSourceKeys] = useState(false)
+  const [palette, setPalette] = useState(false)
+  const [gpi, setGpi] = useState(NO_GPI)
+  const [blacking, setBlacking] = useState(false)
+  const [asking, setAsking] = useState(false) // the export form is open
+  const [exporting, setExporting] = useState<number | null>(null)
+  const [exported, setExported] = useState('')
+  const frame = useRef<HTMLIFrameElement>(null)
+  const logBody = useRef<HTMLDivElement>(null)
+
+  const attempt = (action: Promise<void>): void => {
+    setError('')
+    action.catch((err: Error) => setError(err.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')))
+  }
+
+  useEffect(() => {
+    api.loadSettings().then(setSettings)
+    api.state().then(setState)
+    const off = [
+      api.onState(setState),
+      api.onLog((added) => setLines((all) => [...all, ...added].slice(-MAX_LOG_LINES))),
+      api.onToggle((what) =>
+        setSettings((s) => {
+          if (!s) return s
+          if (what === 'viewers') return { ...s, viewers: { ...s.viewers, out: !s.viewers.out } }
+          if (what === 'layout') return { ...s, sections: { ...s.sections, keyboard: true }, keyboard: KEYBOARDS[(KEYBOARDS.indexOf(s.keyboard) + 1) % KEYBOARDS.length] }
+          return { ...s, sections: { ...s.sections, [what]: !s.sections[what] } }
+        })
+      )
+    ]
+    return () => off.forEach((stop) => stop())
+  }, [])
+
+  // The machine is on as soon as the app is open
+  const started = useRef(false)
+  useEffect(() => {
+    if (!state || started.current) return
+    started.current = true
+    if (state.phase === 'stopped') attempt(api.start())
+  }, [state])
+
+  const tellPage = (message: object): void => {
+    if (state) frame.current?.contentWindow?.postMessage(message, new URL(api.editorUrl(state), location.href).origin)
+  }
+  // The emulator's own page draws the display and keyboard; it is told which of them to show
+  const showView = useCallback(() => {
+    const page = frame.current?.contentWindow
+    if (!page || !settings || !state) return
+    const { display, keyboard, mixer } = settings.sections
+    tellPage({ bveView: { screen: display, keyboard: keyboard ? settings.keyboard : 'off', beside: mixer ? MIXER_WIDTH : 0 } })
+    page.focus() // so typing goes to the editor
+  }, [settings, state?.port])
+
+  useEffect(() => {
+    if (settings) api.saveSettings(settings)
+  }, [settings])
+  const { sections: shown, keyboard: layout } = settings ?? {}
+  useEffect(() => showView(), [shown, layout, state?.port])
+
+  const link = useRef(new MixerLink((port, command) => api.device(port, command)))
+  const mixer = state?.devices.find((d): d is Mixer => d.kind === 'mixer')
+  useEffect(() => {
+    if (!settings) return
+    sound.update(mixer, settings.mixer)
+    link.current.sync(state?.ready && mixer ? mixer.port : null, settings.mixer)
+  }, [state, settings?.mixer])
+
+  useEffect(() => {
+    if (!state || !settings) return
+    recordTape.follow(state, settings.tapes)
+    tapePlayer.update(state)
+  }, [state, settings?.tapes])
+
+  const latest = useRef(settings)
+  latest.current = settings
+  useEffect(() =>
+    api.onTapeCommand((command) => {
+      const now = latest.current
+      if (!now) return
+      const { tape, file } = recordTape.state
+      if (command === 'undo') recordTape.undo()
+      else if (command === 'redo') recordTape.redo()
+      else if (command === 'export') setAsking(true)
+      else if (command === 'black') {
+        setSettings({ ...now, sections: { ...now.sections, recorder: true } })
+        setBlacking(true)
+      } else if (command === 'open') {
+        attempt(api.openProject().then((opened) => {
+          if (!opened) return
+          const { project } = opened
+          if (recordTape.state.unsaved && !confirm('The tape in the recorder has recordings that are not saved as a project. Replace it?')) return
+          recordTape.opened(opened.file, project)
+          setSettings((s) => s && { ...s, tapes: project.tapes, mixer: { ...project.mixer, monitor: s.mixer.monitor, pair: s.mixer.pair } })
+        }))
+      } else {
+        const project: Project = { app: 'bve9100', version: 1, tape, tapes: now.tapes, mixer: now.mixer }
+        attempt(api.saveProject(project, command === 'save' ? file : null).then((to) => {
+          if (to) recordTape.saved(to, tape)
+        }))
+      }
+    }), [])
+
+  // A click outside the emulator's page takes the keyboard from the editor: give it back, unless a field wants it
+  useEffect(() => {
+    const giveBack = (event: MouseEvent): void => {
+      if (!(event.target as HTMLElement).closest('input:not([type=range]), select, dialog')) frame.current?.contentWindow?.focus()
+    }
+    const ignore = (event: DragEvent): void => event.preventDefault() // a file dropped beside a player
+    document.addEventListener('click', giveBack)
+    document.addEventListener('dragover', ignore)
+    document.addEventListener('drop', ignore)
+    return () => {
+      document.removeEventListener('click', giveBack)
+      document.removeEventListener('dragover', ignore)
+      document.removeEventListener('drop', ignore)
+    }
+  }, [])
+
+  // The emulator's page knows where the keyboard is, and the state of its controls in the top bar
+  useEffect(() => {
+    const heard = (event: MessageEvent): void => {
+      if (!frame.current || event.source !== frame.current.contentWindow) return
+      const { bveKeyboardTop, bveSourceKeys, bvePalette, bveGpi } = event.data ?? {}
+      if (typeof bveKeyboardTop === 'number') setKeyboardTop(bveKeyboardTop)
+      if (typeof bveSourceKeys === 'boolean') setSourceKeys(bveSourceKeys)
+      if (typeof bvePalette === 'boolean') setPalette(bvePalette)
+      if (Array.isArray(bveGpi)) setGpi(bveGpi)
+    }
+    window.addEventListener('message', heard)
+    return () => window.removeEventListener('message', heard)
+  }, [])
+
+  const pageOn = !!settings && (settings.sections.display || settings.sections.keyboard) && (state?.phase === 'running' || state?.phase === 'external')
+  useEffect(() => {
+    if (pageOn) return
+    setPalette(false)
+    setGpi(NO_GPI)
+  }, [pageOn])
+
+  useEffect(() => {
+    logBody.current?.scrollTo(0, logBody.current.scrollHeight)
+  }, [lines, settings?.sections.log])
+
+  if (!settings || !state) return null
+  const { sections } = settings
+  const live = state.phase === 'running' || state.phase === 'external'
+  const stageOn = sections.display || sections.keyboard
+  const monitorsOn = sections.players || sections.recorder
+  const toggle = (name: Section): void => setSettings({ ...settings, sections: { ...sections, [name]: !sections[name] } })
+
+  return (
+    <div className={styles.app}>
+      <header className={styles.topbar}>
+        <div className={styles.left}>
+          <div className={styles.inset} style={{ width: api.titleInset }} />
+          {SECTIONS.map(([name, label]) => (
+            <Fragment key={name}>
+              <button aria-pressed={sections[name]} className={sections[name] ? styles.toggleOn : styles.toggle} onClick={() => toggle(name)}>
+                {label}
+              </button>
+              {name === 'keyboard' && (
+                <div className={styles.layouts} role="group" aria-label="Keyboard layout">
+                  {KEYBOARDS.map((kind) => (
+                    <button key={kind} aria-pressed={sections.keyboard && settings.keyboard === kind}
+                      onClick={() => setSettings({ ...settings, keyboard: kind, sections: { ...sections, keyboard: true } })}>
+                      {KEYBOARD_NAMES[kind]}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {name === 'keyboard' && (
+                <button className={styles.fkeys} role="switch" aria-checked={sourceKeys} aria-label="F keys select sources" disabled={!pageOn} onClick={() => tellPage({ bveSourceKeys: !sourceKeys })}
+                  title="What your computer's F1-F10 keys do: the editor's F1-F8 keys (F9-F12 = PF1-PF4), or the source keys (Esc = R, F1-F6 = P1-P6, F7/F8 = AUX1/AUX2, F9 = BLACK). Shift+Space switches.">
+                  <span>F keys</span><i /><span>Source</span>
+                </button>
+              )}
+            </Fragment>
+          ))}
+        </div>
+        <div className={styles.title}>
+          <span className={styles.name}>BVE-9100</span>
+          <span className={styles.meta}>{statusText(state)}</span>
+        </div>
+        <div className={styles.right}>
+          <div className={styles.gpi} role="img" aria-label={`GPI outputs on: ${gpi.flatMap((on, i) => (on ? [i] : [])).join(', ') || 'none'}`} title="GPI outputs 0-3">
+            <span>GPI</span>
+            {gpi.map((on, i) => <i key={i} className={on ? styles.lit : undefined} />)}
+          </div>
+          <button className={ui.btn} aria-pressed={palette} disabled={!pageOn} title="Edit the editor's colour palette" onClick={() => tellPage({ bvePalette: true })}>
+            Palette
+          </button>
+          {state.phase === 'stopped' || state.phase === 'starting' ? (
+            <button className={ui.btnPrimary} disabled={state.phase === 'starting'} onClick={() => attempt(api.start())}>
+              Start emulator
+            </button>
+          ) : (
+            <button className={ui.btn} disabled={state.phase === 'stopping'} onClick={() => attempt(api.stop())}>
+              {state.phase === 'external' ? 'Disconnect' : 'Stop emulator'}
+            </button>
+          )}
+        </div>
+      </header>
+      {error && (
+        <div className={styles.error} role="alert">
+          <span>{error}</span>
+          <button className={ui.btnSmall} onClick={() => setError('')}>Dismiss</button>
+        </div>
+      )}
+      {asking && <ExportTape onClose={() => setAsking(false)} onExport={(options) => {
+        setExported('')
+        setExporting(0)
+        attempt(api.exportTape(recordTape.state.tape, options, setExporting).then((file) => setExported(file ?? '')).finally(() => setExporting(null)))
+      }} />}
+      {(exporting !== null || exported) && (
+        <div className={styles.status} role="status">
+          {exporting !== null ? (
+            <>
+              <span>Exporting the tape… {Math.floor(exporting * 100)}%</span>
+              <progress value={exporting} />
+              <button className={ui.btnSmall} onClick={() => api.cancelExport()}>Cancel</button>
+            </>
+          ) : (
+            <>
+              <span>Exported to {exported}</span>
+              <button className={ui.btnSmall} onClick={() => api.showFile(exported)}>Show</button>
+              <button className={ui.btnSmall} onClick={() => setExported('')}>Dismiss</button>
+            </>
+          )}
+        </div>
+      )}
+      <div className={styles.workspace}>
+        <main className={styles.stage} hidden={!stageOn && !sections.mixer}>
+          {stageOn && (live ? (
+            <iframe ref={frame} className={styles.frame} title="Editor display and keyboard" src={api.editorUrl(state)} onLoad={showView} />
+          ) : (
+            <div className={ui.empty} style={{ marginRight: sections.mixer ? MIXER_WIDTH : 0 }}>{state.phase === 'stopped' ? 'The emulator is stopped.' : statusText(state)}</div>
+          ))}
+          {sections.mixer && (
+            // in the room the emulator's page leaves beside its display
+            <div className={styles.beside} style={{ width: MIXER_WIDTH, height: stageOn && live && keyboardTop ? keyboardTop : '100%' }}>
+              <MixerPanel state={state} settings={settings.mixer} tapes={settings.tapes}
+                onChange={(change) => setSettings((s) => s && { ...s, mixer: change(s.mixer) })} />
+            </div>
+          )}
+        </main>
+        {/* kept while hidden: the recorder takes its picture and sound from the players */}
+        <Viewers className={stageOn || sections.mixer ? styles.monitors : styles.monitorsAlone} hidden={!monitorsOn} third={settings.third}
+          viewers={settings.viewers} onChange={(viewers) => setSettings((s) => s && { ...s, viewers })}
+          onKey={({ type, key, code, shiftKey, ctrlKey, altKey }) => tellPage({ bveKeyboard: { type, key, code, shiftKey, ctrlKey, altKey } })}>
+          {sections.recorder && <Recorder state={state} blacking={blacking} onBlacking={setBlacking} onExport={() => setAsking(true)} send={(port, command) => attempt(api.device(port, command))} />}
+          <Players state={state} third={settings.third} onThird={(third) => setSettings({ ...settings, third })} tapes={settings.tapes} hidden={!sections.players} send={(port, command) => attempt(api.device(port, command))}
+            onTapes={(change) => setSettings((s) => s && { ...s, tapes: change(s.tapes) })} />
+        </Viewers>
+        {!SECTIONS.some(([name]) => sections[name]) && <div className={ui.empty}>All sections are hidden. Turn one on in the top bar.</div>}
+      </div>
+      {sections.log && (
+        <section className={stageOn || monitorsOn || sections.mixer ? styles.log : styles.logOnly}>
+          <div className={ui.sectionHeader}>
+            Emulator log
+            <span className={ui.spacer} />
+            <button className={ui.btnSmall} onClick={() => setLines([])}>Clear</button>
+          </div>
+          <div ref={logBody} className={styles.logBody}>{lines.join('\n')}</div>
+        </section>
+      )}
+    </div>
+  )
+}

@@ -11,10 +11,11 @@ extern "C" unsigned int m68k_pmmu_enabled(void);
 #include <algorithm>
 #include <sstream>
 #ifndef __EMSCRIPTEN__
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <unistd.h>
+#include "net.h"
+#endif
+#ifdef _WIN32
+#include <io.h>
+#include <mmsystem.h>
 #endif
 
 static volatile bool g_stop = false;
@@ -73,7 +74,7 @@ Machine::Machine(const MachineConfig& cfg) : cfg_(cfg) {
     // Port letters follow the kernel's channel numbering: port n (A = 0) is slot n/4, channel n%4.
     std::vector<MachineConfig::DeviceSpec> devs = cfg.devices;
     if (devs.empty() && !cfg.no_devices)
-        devs = {{0, "vtr", 0x0101}, {1, "vtr", 0x0101}, {2, "vtr", 0x0101}, {3, "vtr", 0x0101}, {4, "switcher", 0x1001}};
+        devs = {{0, "vtr", 0x0101}, {1, "vtr", 0x0101}, {2, "vtr", 0x0101}, {3, "vtr", 0x0101}, {4, "switcher", 0x1041}, {5, "mixer", 0x1A00}};
     std::vector<std::pair<int,uint16_t>> boards = cfg.rs422;
     for (auto& d : devs) {
         bool have = false;
@@ -86,6 +87,7 @@ Machine::Machine(const MachineConfig& cfg) : cfg_(cfg) {
         bus.map(0x0FFF9000 + b.first * 0x1000, 0x1000, rs422.back().get());
         LOGI("RS422: board ID %04x in slot %d (0x%08x)\n", b.second, b.first, 0x0FFF9000 + b.first * 0x1000);
     }
+    edit_log = std::make_unique<EditLog>(std::to_string((long long)time(nullptr)));
     for (auto& d : devs) {
         std::shared_ptr<IdcDevice> p;
         if (d.kind == "vtr") {
@@ -97,15 +99,24 @@ Machine::Machine(const MachineConfig& cfg) : cfg_(cfg) {
                 const uint32_t la = 0xD00274F4;
                 return bus.read8(pmmu_translate_addr(la & ~0x3FFu) + (la & 0x3FF));
             };
+            if (d.port == 0) v->editor_drop = [this]() { return editor_drop(); };
             p = v;
         }
-        else if (d.kind == "switcher") p = std::make_shared<VirtualSwitcher>(d.type ? d.type : 0x1001);
+        else if (d.kind == "switcher") p = std::make_shared<VirtualSwitcher>(d.type ? d.type : 0x1041);
+        else if (d.kind == "mixer") {
+            auto m = std::make_shared<VirtualMixer>(d.type ? d.type : 0x1A00);
+            std::vector<char> decks;
+            for (auto& v : devs) if (v.kind == "vtr") decks.push_back((char)('A' + v.port));
+            m->set_decks(decks);
+            p = m;
+        }
         else if (d.kind == "probe") p = std::make_shared<IdcProbe>();
         else { fprintf(stderr, "unknown device kind '%s'\n", d.kind.c_str()); continue; }
         char port = (char)('A' + d.port);
-        p->label = std::string(d.kind == "vtr" ? "VTR-" : "SW-") + port;
+        p->label = std::string(d.kind == "vtr" ? "VTR-" : d.kind == "mixer" ? "MX-" : "SW-") + port;
         for (auto& b : rs422) if (b->slot() == d.port / 4) b->attach(d.port % 4, p);
         peers.push_back({port, p});
+        edit_log->add(port, p.get());
         LOGI("RS422: port %c = %s (IDC type %04x)\n", port, d.kind.c_str(), p->idc_type());
     }
 
@@ -146,7 +157,7 @@ Machine::Machine(const MachineConfig& cfg) : cfg_(cfg) {
 Machine::~Machine() {
     save_state();
 #ifndef __EMSCRIPTEN__
-    if (gpi_sock_ >= 0) close(gpi_sock_);
+    if (gpi_sock_ >= 0) net_close(gpi_sock_);
 #endif
 }
 
@@ -166,7 +177,8 @@ void Machine::gpi_out(int port, bool on) {
     if (c != std::string::npos) { udp_port = atoi(host.c_str() + c + 1); host = host.substr(0, c); }
     sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons((uint16_t)udp_port);
     if (inet_pton(AF_INET, host.c_str(), &a.sin_addr) != 1) { LOGI("GPI: bad --gpi-udp address %s\n", cfg_.gpi_udp.c_str()); return; }
-    if (gpi_sock_ < 0) gpi_sock_ = socket(AF_INET, SOCK_DGRAM, 0);
+    net_init();
+    if (gpi_sock_ < 0) gpi_sock_ = (int)socket(AF_INET, SOCK_DGRAM, 0);
     char msg[32]; int n = snprintf(msg, sizeof msg, "gpi %d\n", port + cfg_.gpi_base);
     if (gpi_sock_ >= 0) sendto(gpi_sock_, msg, n, 0, (sockaddr*)&a, sizeof a);
 #endif
@@ -256,21 +268,6 @@ void Machine::hle_keyassign_default() {
     keyassign_done_ = true;
     LOGI("HLE: default key assignment table copied (%08x -> %08x)\n", src, dst);
 }
-// The editor talks to a video switcher through a model-specific "switcher dialogue" library loaded at 0xC4000000
-// (data at 0xD4000000). The disks only carry SWDLG2, a stub whose switcher descriptor (pointer at 0xC400004E ->
-// 0xD4000004) is all zero: no banks, no registers and bit 7 of byte 0 clear, so SWMEM (SHIFT + MOD EVENT, the
-// switcher learn / E-FILE menu) answers UNSUPPORTED FUNCTION. The model libraries for the switchers the manual lists
-// (GVG 100-1680, Kadenza, A84, HDS-1000, Sony BVS-3000 series) are not available, so this fills the descriptor in
-// for a BVS-3000-style switcher: one bank (ME1) with E-FILE registers 0-99. Descriptor fields worked out from
-// MAIN, MDISP and STRAPL (offsets from 0xD4000004):
-//   +00 bit 7 SWMEM available              +08 w banks offered on F-keys (bank index bits)
-//   +0A w banks in bus-bit space (bit 0 P/P, 1 ME1, 2 ME2, 3 ME3; bank index -> bit through the table at +18)
-//   +0E w SWMEM function keys F1-F8        +12 / +13 lowest / highest register   +14 reserved registers (default)
-//   +15 default bank                       +18..1F bank index -> bus bit
-// String table (pointer at 0xC4000052): 8 entries each of 3-char bank names (0-7), 9-char names (8-15), 2-char
-// names (42-49) and more. Also sets the SWER LOCAL control modes the switcher needs to follow the editor:
-// PREVIEW MODE = PGM (0xD0079CAC = 3) and MONITOR SELECT = PGM (0xD0079CAD = 1). The edition's SETUP has no
-// video switcher group, so these are otherwise only set by hand after every boot.
 // AX1, AX2 and BLK have no switcher crosspoint until one is set (INIT > ASSIGN, second page, VIDEO EFF), so the editor
 // sends crosspoint FF for them and a CUT to BLACK does nothing. When the switcher is connected and they are still
 // unassigned, give them crosspoints 8, 9 and 10, after P1-P6 on 2-7 (the OBS script makes its BLACK / AX1 / AX2 scenes
@@ -286,33 +283,45 @@ void Machine::hle_xpt_defaults() {
         if (bus.read8(e.pa) == 0xFF) { bus.write8(e.pa, e.xpt); LOGI("HLE: %s video crosspoint set to %d\n", e.name, e.xpt); }
 }
 
-void Machine::hle_switcher_profile() {
-    swmem_done_ = true;
-    if (!m68k_pmmu_enabled()) return;
-    bool sw = false;
-    for (auto& pp : peers) if (std::string(pp.peer->kind()) == "switcher") sw = true;
-    if (!sw) return;
+// FRAME CONTROL MODE of INIT MENU 1 is kept in the battery SRAM too: 1 = drop-frame
+bool Machine::editor_drop() { return bus.read8(0x00806033) == 1; }
+
+// The same for the audio mixer: its port becomes MIXER1, R and P1-P3 get the audio crosspoints 1-4 (audio EFF of the
+// records, R's at 0x00806089) and AX2 gets 9, as on the switcher (the desktop app has bars and tone there), and PVW MODE / MON SEL of its control modes (MIXER LOCAL, CTRL MODE) are set to LINE, as
+// the editor otherwise sends crosspoint FF for every channel. The records' fifth bytes are another table: the device on
+// each port (0x00806088 for A; 01 VTR, 14 switcher, 11 MIXER1, 30 MIXER2, FF nothing). What has been set by hand is
+// kept, except the control modes, which the editor forgets at every boot.
+void Machine::hle_mixer_defaults() {
+    int port = -1;
+    for (auto& pp : peers) if (port < 0 && std::string(pp.peer->kind()) == "mixer") port = pp.port - 'A';
+    if (port < 0 || !m68k_pmmu_enabled()) return;
+    const uint32_t assigned = 0x00806088, sources = 0x00806089;
+    bool have = false;
+    for (int i = 0; i < 28; i++) if (bus.read8(assigned + 5 * i) == 0x11) have = true;
+    if (!have && bus.read8(assigned + 5 * port) == 0xFF) { bus.write8(assigned + 5 * port, 0x11); LOGI("HLE: port %c assigned to MIXER1\n", 'A' + port); }
+    for (int i = 0; i < 4; i++) if (bus.read8(sources + 5 * i + 2) == 0xFF) bus.write8(sources + 5 * i + 2, (uint8_t)(i + 1));
+    if (bus.read8(0x0080615D) == 0xFF) bus.write8(0x0080615D, 9);
     auto xl = [&](uint32_t la) { return pmmu_translate_addr(la & ~0x3FFu) + (la & 0x3FF); };
-    auto rd32 = [&](uint32_t la) { return bus.read32(xl(la)); };
-    if (rd32(0xC400004E) != 0xD4000004 || bus.read8(xl(0xD4000004)) != 0 || bus.read8(xl(0xD4000000)) != '.') {
-        LOGI("HLE: switcher library not the SWDLG2 stub, left alone\n");
-        return;
-    }
-    auto w8 = [&](uint32_t la, uint8_t v) { bus.write8(xl(la), v); };
-    auto w16 = [&](uint32_t la, uint16_t v) { w8(la, (uint8_t)(v >> 8)); w8(la + 1, (uint8_t)v); };
-    const uint32_t D = 0xD4000004;
-    w8(D + 0x00, 0x80);
-    w16(D + 0x08, 0x0010);         // bank 4 ...
-    w16(D + 0x0A, 0x0002);         // ... which the table at +18 (05 04 03 02 01 00 06 07) makes bus bit 1 = ME1
-    w16(D + 0x0E, 0x00FF);
-    w8(D + 0x12, 0); w8(D + 0x13, 99); w8(D + 0x14, 0); w8(D + 0x15, 4);
-    auto str = [&](int idx, const char* s) {   // overwrite string-table entry idx in place (same length, blank-padded)
-        uint32_t a = rd32(rd32(0xC4000052) + 4 * idx);
-        for (int i = 0; bus.read8(xl(a + i)); i++) w8(a + i, (uint8_t)(*s ? *s++ : ' '));
+    bus.write8(xl(0xD0079CEC), 3); bus.write8(xl(0xD0079CED), 1);
+}
+
+// The editor drives the switcher and the mixer through a "dialogue" library each, at 0xC4000000 and 0xC2000000 (data at
+// 0xD4000000 and 0xD2000000). The emulator's own come on system disk 2, built by tools/mkdlg.py; Sony's disk has empty
+// ones. What is left is the control modes of SWER LOCAL and MIXER LOCAL, which the editor forgets at every boot (its SETUP
+// has no page for them): PREVIEW MODE and MONITOR SELECT of the switcher = PGM (3 and 1), without which it is sent nothing,
+// and for both the active banks and LRN MODE, without which SWMEM and MXMEM events are stored but not sent.
+void Machine::hle_control_modes() {
+    if (!m68k_pmmu_enabled()) return;
+    auto xl = [&](uint32_t la) { return pmmu_translate_addr(la & ~0x3FFu) + (la & 0x3FF); };
+    bool sw = false, mx = false;
+    for (auto& pp : peers) { sw |= std::string(pp.peer->kind()) == "switcher"; mx |= std::string(pp.peer->kind()) == "mixer"; }
+    auto learn = [&](const char* what, uint32_t desc, uint32_t modes) {
+        if (!(bus.read8(xl(desc)) & 0x80)) { LOGI("HLE: the %s library on system disk 2 is empty (run tools/unpack_ref.sh for the emulator's)\n", what); return; }
+        bus.write8(xl(modes), bus.read8(xl(desc + 9)));                     // active banks: all the library has
+        bus.write8(xl(modes + 1), bus.read8(xl(modes + 1)) | 1);            // LRN MODE
     };
-    str(4, "ME1"); str(12, "ME1"); str(46, "M1");
-    w8(0xD0079CAC, 3); w8(0xD0079CAD, 1);
-    LOGI("HLE: switcher library describes a BVS-3000-style switcher (SWMEM on, ME1 registers 0-99); PVW / MON SEL = PGM\n");
+    if (sw) { bus.write8(xl(0xD0079CAC), 3); bus.write8(xl(0xD0079CAD), 1); learn("switcher", 0xD4000004, 0xD0079CAE); }
+    if (mx) learn("mixer", 0xD2000004, 0xD0079CEF);
 }
 std::string Machine::symbolize(uint32_t addr) const {
     const AbsModule::Sym* best = nullptr;
@@ -351,7 +360,8 @@ void Machine::install_hooks() {
         if (!swmem_done_ && pc == 0x01010e98 && g_cycles > 1500000000ull && current_task().find("MAIN") != std::string::npos) {
             swmem_done_ = true;
             hle_xpt_defaults();
-            if (cfg_.swmem) hle_switcher_profile();
+            hle_mixer_defaults();
+            if (cfg_.swmem) hle_control_modes();
         }
         for (auto t : cfg_.tracepoints) if (pc == t) {
             uint32_t sp = m68k_get_reg(nullptr, M68K_REG_SP);
@@ -433,9 +443,9 @@ bool Machine::idle_loop_at(uint32_t a) {           // "nop; nop; nop; bra.s -8"
 // page paces the machine)
 void Machine::step(uint64_t cycles) {
     for (uint64_t done = 0; done < cycles && !halted_;) {
-        if (cpu_idle()) { g_cycles += 2000; bus.tick(2000); done += 2000; continue; }
+        if (cpu_idle()) { g_cycles += 2000; bus.tick(2000); edit_log->poll(g_cycles); done += 2000; continue; }
         int n = m68k_execute(2000);
-        g_cycles += (uint32_t)n; bus.tick((uint32_t)n); done += (uint32_t)n;
+        g_cycles += (uint32_t)n; bus.tick((uint32_t)n); edit_log->poll(g_cycles); done += (uint32_t)n;
     }
 }
 // Write the floppy images (if changed), SRAM and EEPROM to their files
@@ -464,6 +474,7 @@ Httpd::Response Machine::handle(const Httpd::Request& r) {
         }
         resp.type = "application/json"; resp.body = j + "]";
     }
+    else if (r.path == "/edits") { resp.type = "application/json"; resp.body = edit_log->json(); }   // as-run log of the recordings
     else if (r.path.rfind("/devices/", 0) == 0 && r.method == "POST") {   // body: "<command> [arg]"
         char port = r.path.size() > 9 ? (char)toupper(r.path[9]) : 0;
         std::string cmd = r.body, arg;
@@ -474,8 +485,8 @@ Httpd::Response Machine::handle(const Httpd::Request& r) {
         resp.status = ok ? 200 : 400; resp.body = ok ? "ok" : "unknown device or command";
     }
     else if (r.path == "/status") {
-        char b[320]; snprintf(b, sizeof b, "{\"cycles\":%llu,\"seconds\":%.2f,\"leds\":%u,\"realtime\":%s,\"gpi\":[%d,%d,%d,%d],\"gpi_count\":[%u,%u,%u,%u]}",
-            (unsigned long long)g_cycles, (double)g_cycles / CPU_HZ, misc->leds, cfg_.realtime ? "true" : "false",
+        char b[320]; snprintf(b, sizeof b, "{\"cycles\":%llu,\"seconds\":%.2f,\"leds\":%u,\"source\":%d,\"drop_frame\":%s,\"realtime\":%s,\"gpi\":[%d,%d,%d,%d],\"gpi_count\":[%u,%u,%u,%u]}",
+            (unsigned long long)g_cycles, (double)g_cycles / CPU_HZ, misc->leds, dsc->selected_source(), editor_drop() ? "true" : "false", cfg_.realtime ? "true" : "false",
             gpi_on_[0], gpi_on_[1], gpi_on_[2], gpi_on_[3], gpi_count_[0], gpi_count_[1], gpi_count_[2], gpi_count_[3]);
         resp.type = "application/json"; resp.body = b;
     }
@@ -542,6 +553,20 @@ Httpd::Response Machine::handle(const Httpd::Request& r) {
 }
 void Machine::run() {
     signal(SIGINT, on_sigint);
+#ifdef _WIN32
+    timeBeginPeriod(1);                    // else sleeps last 16 ms
+#endif
+#ifndef __EMSCRIPTEN__
+    if (cfg_.stop_with_stdin) std::thread([] {
+        char c;
+#ifdef _WIN32
+        while (_read(0, &c, 1) > 0) {}
+#else
+        while (read(0, &c, 1) > 0) {}
+#endif
+        g_stop = true;
+    }).detach();
+#endif
     const uint32_t slice = 2000;           // 100 us of CPU time per slice
     install_hooks();
     auto wall_start = std::chrono::steady_clock::now();
@@ -562,7 +587,8 @@ void Machine::run() {
         int done = m68k_execute(slice);
         g_cycles += (uint32_t)done;
         bus.tick((uint32_t)done);
-        for (int i = 0; i < 25 && cpu_idle(); i++) { g_cycles += slice; bus.tick(slice); }   // idle: skip to the next interrupt
+        edit_log->poll(g_cycles);
+        for (int i = 0; i < 25 && cpu_idle(); i++) { g_cycles += slice; bus.tick(slice); edit_log->poll(g_cycles); }   // idle: skip to the next interrupt
         if (cfg_.tty && g_cycles - last_poll > CPU_HZ / 100) {          // every 10 ms emulated
             last_poll = g_cycles;
             auto keys = tty.poll_keys();

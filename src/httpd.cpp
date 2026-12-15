@@ -1,9 +1,5 @@
 #include "httpd.h"
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <unistd.h>
-#include <fcntl.h>
+#include "net.h"
 #include <fstream>
 #include <sstream>
 #include <cstring>
@@ -11,15 +7,18 @@
 
 bool Httpd::start(int port, const std::string& doc_root) {
     root_ = doc_root;
-    lfd_ = socket(AF_INET, SOCK_STREAM, 0);
+    net_init();
+    lfd_ = (int)socket(AF_INET, SOCK_STREAM, 0);
     if (lfd_ < 0) return false;
+#ifndef _WIN32                                                            // there it would let two programs share the port
     int one = 1; setsockopt(lfd_, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+#endif
     sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons((uint16_t)port); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (bind(lfd_, (sockaddr*)&a, sizeof a) < 0 || listen(lfd_, 16) < 0) { close(lfd_); lfd_ = -1; return false; }
-    fcntl(lfd_, F_SETFL, O_NONBLOCK);
+    if (bind(lfd_, (sockaddr*)&a, sizeof a) < 0 || listen(lfd_, 16) < 0) { net_close(lfd_); lfd_ = -1; return false; }
+    net_nonblock(lfd_);
     return true;
 }
-void Httpd::stop() { for (auto& c : conns_) close(c.fd); conns_.clear(); if (lfd_ >= 0) close(lfd_); lfd_ = -1; }
+void Httpd::stop() { for (auto& c : conns_) net_close(c.fd); conns_.clear(); if (lfd_ >= 0) net_close(lfd_); lfd_ = -1; }
 static std::string mime(const std::string& p) {
     if (p.size() > 5 && p.substr(p.size() - 5) == ".html") return "text/html; charset=utf-8";
     if (p.size() > 3 && p.substr(p.size() - 3) == ".js") return "application/javascript";
@@ -61,9 +60,9 @@ void Httpd::process(Conn& c) {
 void Httpd::poll() {
     if (lfd_ < 0) return;
     for (int n = 0; n < 16; n++) {
-        int fd = accept(lfd_, nullptr, nullptr);
+        int fd = (int)accept(lfd_, nullptr, nullptr);
         if (fd < 0) break;
-        fcntl(fd, F_SETFL, O_NONBLOCK);
+        net_nonblock(fd);
         conns_.push_back({fd, "", "", 0, std::chrono::steady_clock::now(), false});
     }
     auto now = std::chrono::steady_clock::now();
@@ -71,21 +70,21 @@ void Httpd::poll() {
         if (!c.responded) {
             char buf[8192];
             for (int k = 0; k < 8; k++) {
-                ssize_t r = recv(c.fd, buf, sizeof buf, 0);
+                const long r = (long)recv(c.fd, buf, sizeof buf, 0);
                 if (r > 0) c.in.append(buf, (size_t)r);
                 else { if (r == 0) c.responded = true; break; }   // peer closed: drop
             }
             if (!c.responded) process(c);
         }
         if (c.responded && c.out_off < c.out.size()) {
-            ssize_t w = send(c.fd, c.out.data() + c.out_off, c.out.size() - c.out_off, 0);
+            const long w = (long)send(c.fd, c.out.data() + c.out_off, (int)(c.out.size() - c.out_off), 0);
             if (w > 0) c.out_off += (size_t)w;
         }
     }
     conns_.erase(std::remove_if(conns_.begin(), conns_.end(), [&](Conn& c) {
         bool done = c.responded && c.out_off >= c.out.size();
         bool stale = std::chrono::duration<double>(now - c.t0).count() > 10.0;
-        if (done || stale) { close(c.fd); return true; }
+        if (done || stale) { net_close(c.fd); return true; }
         return false;
     }), conns_.end());
 }

@@ -1,0 +1,53 @@
+/* Mirrored from Luminary (src/renderer/src/styles/tokens.css) so this reads as
+   part of the same tool family. */
+:root {
+  --color-bg: #1a1a1a;
+  --color-surface-1: #222222;
+  --color-surface-2: #2a2a2a;
+  --color-surface-3: #333333;
+  --color-border: #3a3a3a;
+  --color-border-subtle: #2d2d2d;
+
+  --color-text-primary: #e8e8e8;
+  --color-text-secondary: #999999;
+  --color-text-muted: #666666;
+  --color-text-label: #bbbbbb;
+
+  --color-accent: #4a9eff;
+  --color-accent-hover: #6ab2ff;
+  --color-accent-dim: rgba(74, 158, 255, 0.15);
+
+  --color-success: #4caf82;
+  --color-warning: #e6a020;
+  --color-error: #e05050;
+
+  --color-field-bg: #252525;
+  --color-field-border: #3a3a3a;
+  --color-field-focus: #4a9eff;
+  --color-well: #141414;
+
+  --topbar-height: calc(44px * var(--font-scale));
+  --section-height: calc(30px * var(--font-scale));
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+
+  --font-mono: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  /* Luminary's sizes at 100%. This app runs at 110%: raise or lower it here and
+     text, field columns and row heights follow together. */
+  --font-scale: 1.1;
+  --font-size-xs: calc(10px * var(--font-scale));
+  --font-size-sm: calc(11px * var(--font-scale));
+  --font-size-md: calc(13px * var(--font-scale));
+  --font-size-lg: calc(15px * var(--font-scale));
+  --font-size-xl: calc(18px * var(--font-scale));
+  --font-size-2xl: calc(22px * var(--font-scale));
+
+  --radius-sm: 3px;
+  --radius-md: 5px;
+
+  --transition-fast: 80ms ease;
+}

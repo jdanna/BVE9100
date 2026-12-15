@@ -27,12 +27,12 @@ online. See `docs/hardware.md` for the reconstructed memory map and `docs/firmwa
   emulator (`--no-keyassign` to disable), as a fresh machine's INIT MENU would.
 * RS-422 interface boards with virtual VTRs and a switcher (`src/devices/rs422.cpp`, `idc_peers.cpp`,
   protocol in `docs/rs422-idc.md`): timecode, transport, GO TO, jog/shuttle, PREVIEW and recorded edits work;
-  the switcher takes live crosspoints and runs each edit's timed cuts, mixes and wipes. SWMEM works through a
-  synthesised BVS-3000-style switcher descriptor (`hle_switcher_profile()`, `--no-swmem`). `obs/bve9100_obs.py`
+  the switcher takes live crosspoints and runs each edit's timed cuts, mixes and wipes. The SWMEM
+  and MXMEM menus are our own (`tools/mkdlg.py`), and their events run in previews and edits. `obs/bve9100_obs.py`
   links OBS Studio (`docs/obs.md`).
 * Not yet: the DSC-63 character-generator ROM (the browser UI draws the text fonts and the boot title with system
   fonts, and the SONY wallpaper and BVE-9100 wordmark from vector outlines made by `tools/gen_cg.py`, see
-  `docs/hardware.md`), the switcher memory (SWMEM SET EFF) recall message, hard disk.
+  `docs/hardware.md`), hard disk.
 
 ## Build and command-line runs
 
@@ -49,8 +49,9 @@ cmake -B build && cmake --build build -j
 
 The browser page (`ui/index.html`, served by the emulator's built-in HTTP server) polls `/screen` ten times a
 second, draws the 80x29 display with text, line-drawing and double-width fonts, and shows the BKE-9400A keyboard
-transcribed from the photos in `ref/`: click a key (or type on your keyboard) to send its wire code; SHIFT/CTRL
-arm the next key (each key/modifier combination has its own wire code, taken from the factory key-assignment
+transcribed from the photos in `ref/`: click a key (or type on your keyboard) to send its wire code. Buttons in the top bar
+pick its layout: Full, Mini (five rows, without digits and letters) or BBC (the dedicated layout, transcribed from a
+photo); SHIFT/CTRL arm the next key (each key/modifier combination has its own wire code, taken from the factory key-assignment
 table - hover a key to see them); the raw-bytes field sends anything.
 
 The emulated system writes to the floppy images, so keep the generated `work/sys*.img` as masters and copy them
@@ -87,6 +88,36 @@ INIT, F3 (ASSIGN), F7, F4 (DFLT ALL), YES; this puts R on A and P1-P3 on B-D and
 lines then show timecode and transport state; PLAY, STOP, STILL, FF, REW, JOG/SHTL and GO TO (select deck,
 type timecode, SET IN, GO TO) work. PREVIEW, CTRL+REC (single edit) and AUTO REC run complete edits: the decks cue, roll in sync, the recorder punches in and out, and ALL STOP aborts. The search dial in the UI can be dragged (or scrolled) for JOG, SHTL and DMC. `GET /devices`
 shows device state and `POST /devices/<port>` (body `play`, `stop`, `cue <frame>`, ...) drives a device from
-outside; `obs/bve9100_obs.py` uses it to run OBS media sources as the decks and OBS's program as the switcher
+outside. `GET /edits` (`src/edit_log.cpp`) is the as-run log: for each recording, the tape frames and tracks, the
+switcher's and the audio mixer's takes, the mixer's faders, mutes and patches, and where every deck was, exact to the frame (`npm run test:edits` checks it); `desktop/` builds on
+it. `obs/bve9100_obs.py` uses `/devices` to run OBS media sources as the decks and OBS's program as the switcher
 (`docs/obs.md`). Protocol notes: `docs/rs422-idc.md`.
 
+## Desktop app
+
+`desktop/` (Electron, React) is the video editor around the emulator. `npm run app` runs it from the source, `npm run
+package:app` makes the package for the system it runs on (`.github/workflows/package.yml` makes and tries out all three: push a branch `package/<name>` or start it by hand), `npm run test:autorec` runs a six-edit list with AUTO REC in a minute, `npm run test:app` checks the tape and the export, `npm run test:edits` the log they rest on.
+
+* `src/main/emulator.ts` runs the emulator and polls `/devices` 30 times a second; the emulator's own page (`/?embed`) is
+  the display and keyboard. It has no top bar there: the app's has those controls and works them with messages.
+* `src/renderer/src/Players.tsx`, `follow.ts`: a video element per deck that keeps to the deck's position. Formats Chromium
+  cannot play get a preview copy (`src/main/media.ts`).
+* `src/renderer/src/recordTape.ts` takes finished recordings from `GET /edits`, with the media that was loaded at the
+  time. Nothing else writes to the tape.
+* `src/shared/tape.ts` works out what is on the tape at any moment: later recordings cover earlier ones on their tracks
+  only, and the recorder's own crosspoint (R) is the tape as it was before. Playback (`tapePlayer.ts`) and export
+  (`src/main/exporter.ts`) both use it, with the levels from `src/shared/mix.ts`.
+* `src/shared/timecode.ts`: positions are frames everywhere; `RecordTape.df` says whether they are drop-frame timecode's.
+  `recordTape.ts` gives the recorder the tape's kind (`df 1`).
+* `src/shared/bars.ts` is AX2's picture and tone, drawn by the monitors (`barsPicture.ts`, `sound.ts`) and the export. On the tape it
+  is a layer like any other, with a key of its own in place of a file.
+* `src/renderer/src/Viewers.tsx` shows the monitors in the main window or, through a portal, in one of their own.
+* `src/main/keyFeed.ts` reads MAXINE! Studio's live feed (`127.0.0.1:49101`: `GET /status`, `GET /video` with a 48-byte header
+  and 720x486 BGRK per frame, premultiplied, lower field first), passes it to the window as `media://live/key` and captures it
+  to lossless FFV1 while the recorder records. `src/shared/key.ts` places the capture on the tape by its time stamps.
+  Composite = fill + background x (1 - key). `BVE_KEY_PORT` sets another port.
+* The export decodes the original files, mixes pictures (10-bit 4:2:2) and sound itself and encodes once. `desktop/test/
+  export.test.ts` checks every frame and sample of a tape made of numbered pictures.
+* `src/shared/types.ts` `Platform` is all the interface needs from Electron; a web version only has to implement that.
+
+For tests, `BVE_PORT`, `BVE_ROOT` and `BVE_USER_DATA` give the app an emulator port, a source folder and settings of its own.

@@ -1,5 +1,21 @@
+## 1.3.0
+- Emulated switcher and mixer now have SWMEM and MXMEM definitions
+- New desktop app: use video files as three tape decks, a recorder with pre-read, a switcher and a four-track mixer
+- Desktop: MAXINE! Studio input live on AX1 with matte and fill
+- Desktop: SMPTE bars and tone on AX2
+- Desktop: viewers pop out to their own window, one at a time or 2×2
+- Desktop: GPIs fire to 127.0.0.1:49100
+- Drop-frame recorder timecode, now the default (INIT MENU 1, FRAME CONTROL MODE)
+- 3 On screen keyboard options - the BKE-9400, a compacted version for on-screen use, and the BBC non-QWERTY layout
+- Improved on-screen jogwheel behavior
+- AUTO REC assembles the whole edit list by itself, joining consecutive edits of different players in one pass
+- CONTINUOUS REC is on by default, so AUTO REC does not stop before manual and live edits
+- Desktop: apps for Mac, Windows and Linux
+- The self-test (TEST, BLOCK TST) passes for the CPU, DSC and SIO blocks
+- Because the default machine changed, a machine saved in this browser starts over once
+
 ## 1.2.0
-- A video switcher on port E, like a Sony BVS-3000. Source keys cut it live, and previews and edits run their cuts, dissolves and wipes at the in point.
+- A video switcher on port E, like a Sony BVS-2000. Source keys cut it live, and previews and edits run their cuts, dissolves and wipes at the in point.
 - SWMEM (SHIFT + MOD EVENT) opens the switcher's E-FILE register menu: bank ME1, registers 0-99.
 - AUX1, AUX2 and BLACK have switcher crosspoints (8, 9 and 10) unless you set others, so edits to them switch too.
 - The four GPI outputs work: GPI events in an edit and TEST FIRE in GPI mode fire them for their pulse width.
@@ -7,7 +23,6 @@
 - More computer keys: Tab = PREVIEW, [ = DISS, ] = WIPE, = = BS, ` = INIT, ' = KEY, numeric-pad . = 00. Holding Shift or Ctrl works like the keyboard's SHIFT and CTRL.
 - A little overscan around the screen.
 - A new machine starts with EDL DISPLAY and DISP RECORDED EDIT on, so recorded edits stay in the EDL window. Because the default machine changed, a machine saved in this browser starts over once.
-- The desktop version also links to OBS Studio: media files become the tape decks, the switcher drives OBS's program, and OBS records each edit onto a tape that exports as one file. It also sends the GPI outputs to the MAXINE! Emulator. Neither works in the browser.
 
 ## 1.1.0
 - The boot screens as the real machine draws them: the large serif "BVE-9100 MULTITASK OPERATING SYSTEM" title, and the application switcher's SONY wallpaper with the stencil BVE-9100 wordmark, reconstructed from the software's own tile maps (the DSC-63 character ROM is not available).
@@ -16,4 +31,4 @@
 - The MAXINE! Emulator's icon next to its link.
 
 ## 1.0.0
-The first public release of the BVE-9100 Emulator in the browser.
+The first public release of the BVE-9100 Emulator

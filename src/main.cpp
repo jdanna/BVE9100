@@ -17,7 +17,7 @@ static void usage() {
         "  --no-keyassign     do not load the default key-assignment table into the application\n"
         "  --gpi-udp HOST:PORT  send GPI outputs as \"gpi N\" UDP datagrams there (default 127.0.0.1:49100, the\n"
         "                     MAXINE! emulator's GPI inputs); --no-gpi-udp to stop; --gpi-base N: port 0 = input N (1)\n"
-        "  --no-swmem         leave the switcher library as shipped (no SWMEM, preview / monitor switching off)\n"
+        "  --no-swmem         leave the switcher and mixer control modes off (no SWMEM / MXMEM events, no monitor switching)\n"
         "  --cycles N         stop after N CPU cycles\n"
         "  --screen MS        redraw the text display every MS milliseconds of emulated time\n"
         "  --trace            instruction trace from the start\n"
@@ -29,6 +29,7 @@ static void usage() {
         "  --key CYC:HH,HH    deliver raw keyboard bytes at the given cycle (repeatable)\n"
         "  --swap CYC:D:IMG   change the floppy in drive D (A/B) to image IMG at the given cycle\n"
         "  --tty              interactive: keyboard from the terminal, live screen redraw (Ctrl-] quits)\n"
+        "  --stop-with-stdin  stop, as with Ctrl-C, when stdin is closed\n"
         "  --http PORT        browser front-end on http://127.0.0.1:PORT/ (screen + on-screen BKE-9400A keyboard)\n"
         "  --ui-root DIR      directory with the front-end files (default ./ui)\n"
         "  --turbo-until N    run flat out until cycle N, then pace to real time (default with --http: 2700000000)\n"
@@ -37,8 +38,8 @@ static void usage() {
         "  --keymap FILE      host key -> keyboard byte mapping (see keymap.txt)\n"
         "  --vram-dump FILE   write the DSC-63 VRAM (for analysis) at exit\n"
         "  --rs422 SLOT[:ID]  add an RS-422 interface board (option slot 0-6, board ID hex, default 200F)\n"
-        "  --device P=KIND[:TYPE]  virtual device on RS-422 port P (A..): vtr, switcher (IDC type hex);\n"
-        "                     default: VTRs on A-D, switcher on E\n"
+        "  --device P=KIND[:TYPE]  virtual device on RS-422 port P (A..): vtr, switcher, mixer (IDC type hex);\n"
+        "                     default: VTRs on A-D, switcher on E, audio mixer on F\n"
         "  --no-devices       no RS-422 boards or virtual devices\n"
         "  --poke CYC:A:HH..  write hex bytes to physical address A (hex) at the given cycle (debugging, repeatable)\n"
         "  --mem-dump A:L:F   write L bytes of physical memory from A (hex) to file F at exit (repeatable)\n"
@@ -70,6 +71,7 @@ int main(int argc, char** argv) {
         else if (a == "--profile") cfg.profile = true;
         else if (a == "--vram-dump") cfg.vram_dump = next();
         else if (a == "--tty") cfg.tty = true;
+        else if (a == "--stop-with-stdin") cfg.stop_with_stdin = true;
         else if (a == "--http") { cfg.http_port = atoi(next()); if (!cfg.turbo_until) cfg.turbo_until = 2700000000ull; }
         else if (a == "--ui-root") cfg.ui_root = next();
         else if (a == "--turbo-until") cfg.turbo_until = strtoull(next(), nullptr, 0);

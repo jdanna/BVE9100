@@ -41,7 +41,7 @@ Items marked *(assumed)* are emulator choices that the firmware tolerates but th
 | `0F00_8000` | DMA controller: +0 channel select, +2 count-1 (w), +4 address lo16 (w), +7 address bits 23-16, +8 command (w; bit2 = disable; init 0x0230), +A status (TC bits), +B mode (0x44 dev->mem, 0x48 mem->dev), +E mask, +F request. Channel 3 = floppy. | `dmahset`, `fdma_*` |
 | `0F00_9000` | WD33C93 SCSI (+0 address, +1 data) | `CDBWrite` |
 | `0F00_A000-0F00_A7FF` | EEPROM 2 KB. 0x7F9 bits0-2 boot drive (2 = B, 4 = HDD, else A); 0x7FF bit0 serial bit-rate strap | `asgetdrv`, `rd_brbit` |
-| `0F00_B000` | FDD select latch: bit0 drive, 0x80 3.5" / 0x90 8" select | `fdselect` |
+| `0F00_B000` | FDD select latch: bit0 drive, 0x80 3.5" / 0x90 8" select (E: / F:, not fitted: they answer "not ready") | `fdselect` |
 | `0F00_B001` | FDD control: 0x40 side1, 0x20 head load, 0x10 clear disk-change, 0x08 precomp (trk>59), 0x04 motor, 0x02 2HD | `fdset_hea`, `clr_dchg` |
 | `0F00_B002` | DIP switch (read). bit7=0 -> kernel installs its own bus/address error handlers ("RMS control vectors") | kernel `main` |
 | `0F00_B003` | 8 LEDs (active low) / 7-segment; LED0 = idle indicator | `led0on`, `set7seg` |
@@ -60,7 +60,7 @@ Items marked *(assumed)* are emulator choices that the firmware tolerates but th
 
 * `1C980/82/84/86` (w): partition 0-3 start = (VRAM address - 0xD000000) >> 2; `1C990/92/94/96` (w): partition line counts (29 total). The application runs with partition 0 at 0x2440 (VRAM 0x9100).
 * `1C9A0` (w) cursor address, `1C9A2` cursor shape/control, `1C9A4` misc; `1C9C0` (w) control (0x8000 display on; app writes 0xC001); `1C9C8` (r) bit0 busy.
-* `1CA00-1CAFF` keyboard mailbox, `1CC00-1CCFF` printer mailbox, `1CFFE` (w) update strobe.
+* `1CA00-1CAFF` keyboard mailbox, `1CC00-1CCFF` printer mailbox, `1CBFC` (r) ROM version, `1CBFE` (r) board identity 0x1203, `1CFFE` (w) update strobe.
 * Two register sets of four partitions (`1C980-1C986` starts, `1C990-1C996` row counts; a second set at
   `1C988`/`1C998`). Displayed rows are the partitions stacked top to bottom (DEVICE ASSIGNMENT scrolls its
   port list in partition 1 under a fixed header).
@@ -105,7 +105,7 @@ Items marked *(assumed)* are emulator choices that the firmware tolerates but th
 `+00` command (w; 6 = init, 1/2 = poll), `+02` param1, `+04` param2 (baud/format), `+0A` vectors (hi TX, lo RX), `+0C` vectors (hi "nop", lo reset), `+20` status (bit0 = sub-CPU idle), `+40` TX count then bytes at `+42`, `+E0` RX count then bytes at `+E2` (16 max). The sub-CPU interrupts the 68030 with the programmed vector numbers. The reset vector means "sub-CPU restarted" and must not be raised on command completion.
 
 Keyboard protocol (BKE-9400A): host blocks are `82 <len> <cmd> <data...> <checksum>`; commands seen: 'L' (0x4C) key lamps (bit 7 set: source lamp 0x81 R, 0x82-0x87 P1-P6, 0x88 AUX1, 0x89 AUX2, 0x8A BLACK; bit 7 clear: A1-A4 audio lamp mask), 'D' (0x44) search-dial mode and lamps (0x88 SHTL, 0x86 JOG, 0x8A DMC, 0x8C off; an extra byte presets the dial counter), 'W' (0x57)
-mode set, 'R' (0x52) read a register ('Z' = keyboard type/version byte), 'K' (0x4B) key attribute table (pairs of
+mode set, 'R' (0x52) read a register ('Z' = keyboard type: 1 = BKE-9400/9400A, 2 = BKE-9410; 'H', 'G' = ROM version), 'K' (0x4B) key attribute table (pairs of
 <type, code>). Keyboard answers `83` ACK, `84` NAK, `82 <byte>` for a register read. Key events are single wire
 codes (one per physical key, no release code): a plain byte, or prefix 0x80 / 0x81 plus a byte, which the kernel
 turns into 16-bit codes in planes 0x100 / 0x200 (0x8D selects 0x300). SHIFT and CTRL are resolved inside the

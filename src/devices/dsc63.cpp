@@ -28,9 +28,9 @@ Dsc63::Dsc63(IrqController* irq) : keyboard("DSC63.KBD", irq, 3), printer("DSC63
         keyboard.deliver({0x83});
     };
 }
-// Keyboard "register" values returned to 'R' requests. 'Z' (0x5A) is read right after the key tables are
-// loaded; the application compares the high byte of a keyboard-type word against 0x43 ('C').
-uint8_t Dsc63::keyboard_read_reg(uint8_t reg) { if (reg == 0x5A) return kbd_type; return 0; }
+// Keyboard registers read with 'R': 'Z' (0x5A) keyboard type, 'H' / 'G' (0x48 / 0x47) the two bytes of its ROM version
+// (V1.000; the real number is not known), 0x60-0x62 a second keyboard (none). The self-test fails any type but 1 and 2.
+uint8_t Dsc63::keyboard_read_reg(uint8_t reg) { return reg == 0x5A ? kbd_type : reg == 0x48 ? 0x10 : 0; }
 void Dsc63::reset() { keyboard.reset(); printer.reset(); dial_ = 0; dial_mode_ = 3; lamp_src_ = 0; lamp_audio_ = 0; }
 // The dial counter lives at mailbox offset 0x102 (0x0D01CB02); the offset word at 0x0D01CBE0 points at it.
 static constexpr uint32_t DIAL_PTR = 0x1CBE0, DIAL_OFS = 0x100, DIAL_CNT = 0x1CA02 + DIAL_OFS;
@@ -55,6 +55,10 @@ uint8_t Dsc63::read8(uint32_t off) {
     if (off == DIAL_CNT - 1) return 0;
     if (off == DIAL_CNT) return (uint8_t)((uint16_t)dial_ >> 8);
     if (off == DIAL_CNT + 1) return (uint8_t)dial_;
+    if (off == 0x1CBFC) return 0x01;                         // ROM version, shown as V1.00 (the real number is not known)
+    if (off == 0x1CBFD) return 0x00;
+    if (off == 0x1CBFE) return 0x12;                         // board identity: the self-test wants 0x1203
+    if (off == 0x1CBFF) return 0x03;
     if (off >= 0x1C800) {
         if (off == 0x1C9C8 || off == 0x1C9C9) return 0;      // not busy
         return regs_[off - 0x1C800];

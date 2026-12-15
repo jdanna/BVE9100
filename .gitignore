@@ -8,3 +8,8 @@ build-web/
 dist-web/
 .wrangler/
 node_modules/
+desktop/out/
+build-ffmpeg/
+build-app/
+desktop/dist/
+*.tsbuildinfo

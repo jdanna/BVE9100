@@ -28,10 +28,61 @@ device assignment, EDL) is kept in `work/run/sram.bin` for next time. Delete tha
 machine: decks assigned, EDL DISPLAY and DISP RECORDED EDIT on, as in the web version. Use `PORT=9000 npm start` to pick another port, and
 `npm start -- --no-swmem` (any emulator option after `--`) to pass options through.
 
+## The desktop app
+
+The app puts the editor to work on real video: players P1-P3, a recorder with a record tape, the switcher and a
+four-track audio mixer, all run by the BVE-9100's own software.
+
+**[Download it](https://github.com/jdanna/BVE9100/releases/latest)** for Macs with Apple Silicon (.dmg), Windows (.zip: unpack it
+and start BVE-9100.exe) or Linux (.deb, .tar.gz), 64-bit. They are not signed by Apple or Microsoft, so the first start needs
+your permission. Mac: try to open the app, then System Settings > Privacy & Security > Open Anyway. Windows: More info > Run anyway.
+
+To build it yourself:
+
+```sh
+npm --prefix desktop install   # once
+brew install ffmpeg            # once; needed for exports and for files Chromium cannot play
+npm run app                    # builds and opens the app
+npm run package:app            # makes the package for this system in desktop/dist, with everything inside
+```
+
+1. The emulator starts with the app. Drop a video on each player (or **Load...**). The box under a player is the timecode
+   of its first picture. The bar under a picture moves the tape: drag it. A green border shows which deck is selected on the
+   editor; click a picture to select it, then MARK IN and MARK OUT are for it.
+2. **Black tape...** puts a new tape in the recorder: black with timecode, from any start and of any duration. Leave some
+   tape before your first edit for the pre-roll. Choose drop-frame or non-drop timecode; it suggests what
+   the editor is set to (INIT, MENU 1, FRAME CONTROL MODE; drop frame on a new machine). The tape keeps it. The editor shows a
+   capital D or N on the recorder's line when the two differ, from the next point you set.
+3. Edit as on the real machine: set in points and a duration, PREVIEW, then CTRL+REC. R is a source too: it
+   gives what is already on the tape, so a dissolve from R to a player goes out of the edit before it (pre-read).
+4. **Tape** under the recorder shows what is on the tape, **PGM** what would be recorded. The strip shows V and A1-A4 along
+   the tape; click or drag to cue the recorder. **Undo rec** takes the last recording off again.
+5. Or store edits with CTRL+3 (STOR ED); then **AUTO REC** (SHIFT+E), ENTER, ENTER records the whole list by itself.
+6. **Export...** makes a ProRes 422 HQ file with four separate audio tracks, or H.264 in stereo.
+
+The button on the recorder's picture (or Cmd+7, Ctrl+7 on Windows and Linux) moves the viewers to a window of their own: all four in a grid, or one at a
+time, whichever you choose. Keys you press there go to the editor as well.
+
+**Bars and tone** are on AX2: SMPTE colour bars, and 1 kHz at -20 dBFS on all four tracks. Press the AUX2 source key to see them,
+or CUT, AUX2, ENTER to edit from them.
+
+**Titles from the MAXINE!.** With MAXINE! Studio running on the same Mac and its live feed
+on, **Key** (next to Cut and Auto) keys the MAXINE!'s picture over the program, and the key is recorded with it. Its fill is
+also a source on the switcher, AX1 (the AUX1 key); KEY edits with AX1 as the foreground key it too: MIX IN (F2) fades the
+key in over the background, FADE IN (F4) brings the whole keyed picture up from black. No other foreground is keyed. **P3 | AX1** on the third player shows it instead of P3. Each recording
+keeps its own lossless copy of the titles in `~/Movies/BVE-9100 keys`, so the tape and the exports do not need the MAXINE!
+afterwards. GPI events in an edit can trigger the MAXINE!.
+
+Only what the record deck really records goes on the tape, as it happened: cuts, dissolves, audio-only and split edits,
+and your fader moves. Previews and edits that are only stored in the EDL do not. Wipes are recorded as dissolves.
+Sound is recorded only from decks at play speed. File > Save Project keeps the tape, the loaded media and the mixer; the
+project refers to your video files where they are. The EDL stays in the editor's own memory.
+
 ## The decks
 
-Four virtual VTRs are connected to ports A-D and a video switcher to port E. A new machine has them assigned
-already. On a machine from an older `work/run/sram.bin`, or after a factory reset, tell the editor about them once:
+Four virtual VTRs are connected to ports A-D, a video switcher to port E and an audio mixer to port F. A new machine
+(`web/defaults/sram.bin`, the same for the desktop app and the web version) has them assigned already, with the
+crosspoints: R, P1-P3 on 1-4 (picture and sound), AX1, AX2 and BLK on 8-10. On a machine from an older `work/run/sram.bin`, or after a factory reset, tell the editor about them once:
 
 1. Press **INIT**, then **F3** (ASSIGN).
 2. Press **F7** to show the second menu page, then **F4** (DFLT ALL) and **YES**.
@@ -57,9 +108,12 @@ virtual tape starts at 01:00:00:00.
   you hold its key.
 * The lamps on the keyboard follow the editor: the selected source (R, P1-P6, AUX, BLACK), the audio
   channels A1-A4 and the dial mode.
-* The search dial: press **JOG**, **SHTL** or **DMC**, then drag the dial around (or scroll over it). In
-  shuttle, the further you turn from where you started, the faster the deck winds; turn back to stop. The
+* The search dial: press **JOG**, **SHTL** or **DMC**, then drag the dial, or scroll over it. The
+  switch below it picks how: **L/R**, right for forward and left for reverse (10 pixels a frame in JOG), or **TWIRL**,
+  around its centre. It turns only while the mouse moves. In shuttle, the further you drag from where
+  you started, the faster the deck winds; drag back to stop. The
   SEARCH LED strip above the dial shows how far it is turned, and the REVERSE / FORWARD lamps the direction.
+  The dial stays with its deck when you select another one: press JOG or SHTL again to take it along, as on the real machine.
 
 ## Screen colours
 
@@ -80,8 +134,12 @@ and colour 8 is the screen background; which colour each part of the screen uses
 * To recall an edit from the EDL, type its number and press **BS**.
 
 * **Switcher:** CUT, DISS and WIPE edits and the source keys drive the virtual switcher on port E, which works
-  like a Sony BVS-3000-series switcher. SWMEM (SHIFT + MOD EVENT) opens its E-FILE register menu (bank ME1,
-  registers 0-99).
+  with one M/E and one key.
+* **Events during an edit:** SWMEM (SHIFT + MOD EVENT) adds cuts and fades of the M/E and the key, MXMEM those of the
+  mixer's channels. **F4** (SET EFF), pick M/E or KEY (MXMEM goes straight to the channels), then CUT, or FADE and a
+  length, or type a source number (1 R, 2-4 P1-P3, 8 AX1, 9 AX2, 10 black or silence). **ENTER**, type the record time,
+  **SET IN**, **STOR ED**. The key's second event takes it off again.
+  **BS** and **FS** step through the stored events, **RET** leaves the menu. Previews and recordings run them.
 
 ## OBS Studio
 

@@ -39,7 +39,7 @@ public:
     std::vector<uint32_t> row_bases() const;      // VRAM byte address of each of the 29 display rows
     uint32_t partition_start() const { return (((uint32_t)regs_[0x180] << 8) | regs_[0x181]) << 2; }
     bool screen_dirty = false;
-    uint8_t kbd_type = 0x43;                 // value answered to the keyboard 'R','Z' request (type/version byte)
+    uint8_t kbd_type = 1;                    // keyboard type: 1 = BKE-9400/9400A, 2 = BKE-9410 (other key tables)
     uint8_t keyboard_read_reg(uint8_t reg);
     // Load one colour (6-bit r, g, b) into the palette registers as the application does: main palette entry
     // (0x1C800 + 16 i) = [colour, half, reverse, reverse] with half = c / 2 and reverse = 63 - c; overlay palette
@@ -51,4 +51,7 @@ private:
     int16_t dial_ = 0;
     int dial_mode_ = 3;             // 0 SHTL, 1 JOG, 2 DMC, 3 off
     int lamp_src_ = 0, lamp_audio_ = 0;
+public:
+    int selected_source() const { return lamp_src_; }   // by the source key's lamp: 1 R, 2-7 P1-P6, 8 AUX1, 9 AUX2, 10 BLACK; 0 none
+private:
 };

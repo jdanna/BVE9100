@@ -36,7 +36,7 @@
   // ---- landing page ---------------------------------------------------------------------------------------------
   const landing = $('landing'), startBtn = $('startbtn'), landStatus = $('landstatus'), landReset = $('landreset');
   function showSaved(saved) {
-    startBtn.textContent = saved ? 'Continue' : 'Start emulator';
+    startBtn.textContent = 'Launch in browser';
     landReset.hidden = !saved;
   }
   function openDb() {
@@ -98,7 +98,7 @@
   }
 
   // ---- the front-end's API calls go to the worker -------------------------------------------------------------
-  const API = /^\/(screen|key|dial|devices|status|palette)(\/|$)/;
+  const API = /^\/(screen|key|dial|devices|edits|status|palette)(\/|$)/;
   const realFetch = window.fetch.bind(window);
   window.fetch = (input, init = {}) => {
     const url = new URL(typeof input === 'string' ? input : input.url, location.href);

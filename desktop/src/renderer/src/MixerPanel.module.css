@@ -1,0 +1,48 @@
+.panel { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden auto; background: var(--color-surface-1); border-left: 1px solid var(--color-border); }
+.strips { display: flex; flex: 1 1 0; min-height: 210px; max-height: 420px; padding: var(--space-2); }
+.strip { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; background: #0c0c0c; font-size: var(--font-size-sm); }
+/* two dark, two grey, and the monitor apart with a red cap, as the masters of Sony's DMX-E3000 */
+.strip:nth-child(n + 4) { background: #3b3c3b; }
+.strip:nth-child(n + 4) .mute:not([aria-pressed="true"]) { border-color: #666; color: var(--color-text-label); }
+.monitor { composes: strip; margin-left: 6px; }
+.numbers { composes: strip; flex: 0 0 20px; background: none !important; }
+.numbers .throw span { position: absolute; right: 3px; top: calc(var(--cap) / 2 + (1 - var(--up)) * (100% - var(--cap))); transform: translateY(-50%); font-size: 9px; line-height: 1; color: var(--color-text-label); }
+.numbers .mute { width: 100%; border-color: transparent; }
+.source { font-size: var(--font-size-xs); color: var(--color-accent-hover); white-space: nowrap; }
+.value { font-size: var(--font-size-xs); line-height: 14px; min-height: 14px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.throw { --cap: 42px; position: relative; align-self: stretch; flex: 1; min-height: 0; display: flex; justify-content: center; }
+.line, .zero { position: absolute; left: 0; right: 0; height: 1px; top: calc(var(--cap) / 2 + (1 - var(--up)) * (100% - var(--cap))); transform: translateY(-50%); background: #a9aaa6; pointer-events: none; }
+.zero { height: 3px; background: #fff; }
+.fader { --ridge: #4d4d4d; --body: #1b1b1b; --groove: #050505; --mark: #fff; position: relative; -webkit-appearance: none; appearance: none; writing-mode: vertical-lr; direction: rtl; min-height: 0; width: 24px; height: 100%; padding: 0; border: none; cursor: grab;
+  background: linear-gradient(to right, transparent 9px, #000 9px 14px, #555 14px 15px, transparent 15px); }
+.fader:active { cursor: grabbing; }
+.fader:focus-visible { outline: 1px solid var(--color-accent); }
+/* a ridged cap with a line across the middle to read the scale by */
+.fader::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: var(--cap); border-radius: 2px; box-shadow: 0 5px 6px #000000b0, 0 0 0 1px #00000090;
+  background:
+    linear-gradient(transparent calc(50% - 1px), var(--mark) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(to right, #00000080, transparent 3px calc(100% - 3px), #00000080),
+    linear-gradient(#ffffff40, transparent 5px, transparent calc(50% - 5px), #00000060 calc(50% - 1px), #ffffff30 calc(50% + 1px), transparent calc(50% + 6px), #00000070),
+    repeating-linear-gradient(var(--ridge) 0 1px, var(--body) 1px 3px, var(--groove) 3px 4px); }
+.master { composes: fader; --ridge: #ff9a80; --body: #e0452c; --groove: #a32a17; }
+.meter { position: relative; margin-left: 2px; width: 5px; border-radius: 2px; background: var(--color-well); overflow: hidden; }
+.bar { width: 100%; height: 100%; clip-path: inset(100% 0 0 0); background: linear-gradient(to top, var(--color-success) 0 67%, var(--color-warning) 85%, var(--color-error) 97%); }
+.mute { width: 42px; padding: 1px 0; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+.muted { composes: mute; background: var(--color-error); border-color: var(--color-error); color: #fff; }
+
+.pair { display: flex; border: 1px solid #666; border-radius: var(--radius-sm); overflow: hidden; }
+.pair button { padding: 1px 3px; font-size: var(--font-size-xs); color: var(--color-text-label); }
+.pair button[aria-pressed='true'] { background: var(--color-accent); color: #fff; }
+
+.patch { margin: var(--space-2); border-collapse: collapse; font-size: var(--font-size-xs); color: var(--color-text-label); text-align: center; }
+.patch th { font-weight: 600; padding: 1px 0; }
+.patch td { padding: 1px; }
+.patch tbody th { padding-right: 5px; }
+/* dark and light bands, two sources each */
+.patch .band:nth-child(4n + 2), .patch .band:nth-child(4n + 3) { background: #0c0c0c; }
+.patch .band[colspan] { background: none; }
+.key { display: block; width: 19px; height: 19px; padding: 0; border-radius: 2px; border: 1px solid #00000080; background: linear-gradient(#a3a29b, #86857f); }
+.key:hover { filter: brightness(1.15); }
+.patched { composes: key; background: radial-gradient(#fbf6a0, #d9cf55); }
+.program { composes: key; background: radial-gradient(#ffc08a, #f0763a); box-shadow: 0 0 5px #f0763a80; }
+.absent { opacity: 0.4; }

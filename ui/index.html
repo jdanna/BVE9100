@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BVE-9100</title>
 <style>
-  :root { --bg:#1b1d20; --panel:#4a4c50; --key:#d9d7cf; --keytext:#1a1a1a; --blue:#8fb6e8; --red:#d9433b; --pink:#d78aa6; --yellow:#e6c33c; --purple:#9c93cf; --gray:#b9b7b0; --dark:#5b5d61; }
+  :root { --bg:#1b1d20; --panel:#4a4c50; --key:#d9d7cf; --keytext:#1a1a1a; --blue:#8fb6e8; --red:#d9433b; --pink:#d78aa6; --yellow:#e6c33c; --purple:#9c93cf; --gray:#b9b7b0; --dark:#5b5d61; --kh:38px; /* height of a key */ }
+  body.mobile { --kh:46px; }
   html, body { height:100%; }
   body { margin:0; background:var(--bg); color:#ddd; font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
          display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden; }
@@ -36,29 +37,31 @@
   #top button { background:#333; color:#eee; border:1px solid #666; padding:3px 10px; cursor:pointer; }
   #screenwrap { flex:1 1 auto; min-height:0; display:flex; justify-content:center; align-items:center; padding:10px; background:#000; }
   canvas#screen { display:block; border:6px solid #2a2a2a; border-radius:6px; }
-  #kbd { flex:none; background:var(--panel); margin:10px auto; padding:14px 16px 18px; border-radius:10px; width:max-content; user-select:none;
+  #kbd { flex:none; background:var(--panel); margin:6px auto; padding:10px 16px 12px; position:relative; border-radius:10px; width:max-content; user-select:none;
          box-shadow: 0 10px 30px #000 inset, 0 2px 0 #666; }
   #kbd .brand { color:#eee; font-weight:700; letter-spacing:2px; font-size:14px; margin:0 0 6px 4px; display:flex; justify-content:space-between; width:1340px; }
   .blocks { display:flex; gap:18px; align-items:flex-start; }
   .block { display:flex; flex-direction:column; gap:5px; }
-  .row { display:flex; gap:5px; height:46px; }
-  .key { position:relative; width:52px; height:46px; border-radius:4px; background:var(--key); color:var(--keytext); cursor:pointer;
+  .row { display:flex; gap:5px; height:var(--kh); }
+  .key { position:relative; width:52px; height:var(--kh); border-radius:4px; background:var(--key); color:var(--keytext); cursor:pointer;
          box-shadow: 0 3px 0 #777, 0 4px 4px #0008; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center;
          font-size:9px; line-height:1.05; padding:2px; box-sizing:border-box; }
   .key:active, .key.down { transform: translateY(2px); box-shadow: 0 1px 0 #777; }
-  .key .t { font-size:8px; color:#333; white-space:pre-line; }
-  .key .m { font-size:11px; font-weight:600; white-space:pre-line; }
+  .key .t { font-size:7.5px; line-height:1; color:#333; white-space:pre-line; }
+  .key .m { font-size:10px; line-height:1; font-weight:600; white-space:pre-line; }
   .key .s { font-size:6.5px; color:#444; position:absolute; bottom:1px; left:0; right:0; }
+  .key:has(.s) { padding-bottom:8px; }
+  .key .ch { position:absolute; top:1px; left:3px; font-size:7.5px; color:#333; }
   .key.blue { background:var(--blue); } .key.red { background:var(--red); color:#fff; } .key.red .t,.key.red .s { color:#fdd; }
   .key.pink { background:var(--pink); } .key.yellow { background:var(--yellow); } .key.purple { background:var(--purple); }
   .key.gray { background:var(--gray); } .key.dark { background:var(--dark); color:#eee; } .key.dark .t { color:#ccc; }
-  .key.w15 { width:80px; } .key.w2 { width:109px; } .key.w25 { width:137px; } .key.w9 { width:500px; } .key.tall { height:97px; }
+  .key.w15 { width:80px; } .key.w2 { width:109px; } .key.w25 { width:137px; } .key.w9 { width:500px; } .key.tall { height:calc(2 * var(--kh) + 5px); }
   .key.gap { visibility:hidden; }
   /* ENTER spans two rows as an inverted L: full width on the top row, only right of MAN on the row below */
-  .key.enter { background:transparent; box-shadow:none; justify-content:flex-start; padding-top:15px;
+  .key.enter { background:transparent; box-shadow:none; justify-content:flex-start; padding-top:13px;
                filter: drop-shadow(0 3px 0 #777) drop-shadow(0 3px 3px #0008); }
   .key.enter::before { content:""; position:absolute; inset:0; z-index:-1; background:var(--key); border-radius:4px;
-               clip-path: polygon(0 0, 100% 0, 100% 100%, 29px 100%, 29px 46px, 0 46px); }
+               clip-path: polygon(0 0, 100% 0, 100% 100%, 29px 100%, 29px var(--kh), 0 var(--kh)); }
   .key.enter:active, .key.enter.down { box-shadow:none; filter: drop-shadow(0 1px 0 #777); }
   #palpanel { position:fixed; top:40px; right:12px; width:380px; max-width:calc(100vw - 24px); max-height:calc(100vh - 56px);
               overflow:auto; background:#16181b; border:1px solid #444; border-radius:8px; box-shadow:0 10px 30px #000c;
@@ -79,11 +82,23 @@
   .key.held { outline:2px solid #ffeb3b; }
   .key .led { position:absolute; top:3px; right:4px; width:7px; height:7px; border-radius:50%; background:#3a1a12; box-shadow:0 0 1px #000 inset; }
   .key.lit .led { background:#ff4a24; box-shadow:0 0 6px 1px #ff6a3c; }
-  .dial { width:170px; height:170px; border-radius:50%; background: radial-gradient(circle at 40% 35%, #555, #0d0d0d 70%); margin:6px auto; box-shadow: 0 6px 12px #0009; position:relative; cursor:grab; touch-action:none; user-select:none; }
+  /* a flat glossy black disc with a raised rim, sunk in a ring, and one finger dimple near its edge. Only the dimple goes
+     round (.face); the light on the disc stays where it is */
+  .dial { width:150px; height:150px; border-radius:50%; margin:6px auto; position:relative; cursor:grab; touch-action:none; user-select:none;
+    background:linear-gradient(155deg,#3b4144 0%,#1d2123 30%,#0c0e0f 60%,#15191a 100%);
+    box-shadow:0 0 0 1px #050606, 0 0 0 4px #24282a, 0 0 0 5px #5d6467, 0 5px 9px 4px #0007; }
+  .dial::before { content:''; position:absolute; inset:4%; border-radius:50%;
+    background:radial-gradient(ellipse 75% 42% at 40% 14%,#8fa0a52e,transparent 72%), linear-gradient(160deg,#262b2d,#111415 45%,#0a0c0d 75%,#171b1c);
+    box-shadow:0 0 0 1px #000, 0 0 0 2px #687176a0, inset 0 2px 3px #000c, inset 0 -1px 2px #7b868a55; }
   .dial.drag { cursor:grabbing; }
-  .dial .mark { position:absolute; left:50%; top:12px; width:10px; height:10px; margin-left:-5px; border-radius:50%; background:#aaa; box-shadow:0 0 3px #000 inset; }
-  .dial .cap { position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; background: radial-gradient(circle at 40% 35%, #444, #151515 75%); }
+  .dial .face { position:absolute; inset:0; pointer-events:none; }   /* a square: its corners would cover the keys around it */
+  .dial .mark { position:absolute; left:50%; top:9%; width:17%; height:17%; margin-left:-8.5%; border-radius:50%;
+    background:radial-gradient(circle at 55% 70%,#3a4245,#0b0d0e 62%,#030404); box-shadow:inset 0 2px 3px #000, 0 1px 1px #8c989c99, 0 0 0 1px #0009; }
   .dialinfo { text-align:center; color:#888; font-size:11px; margin-top:-2px; }
+  .dialway { display:flex; justify-content:center; margin:5px auto 0; }
+  .dialway button { width:58px; height:17px; padding:0; border:1px solid #777; background:#2a2a2a; color:#bbb; font-size:9px; line-height:1; cursor:pointer; }
+  .dialway button:first-child { border-radius:3px 0 0 3px; } .dialway button + button { border-left:0; border-radius:0 3px 3px 0; }
+  .dialway button[aria-pressed=true] { background:#d9d7cf; color:#1a1a1a; font-weight:600; }
   .ledbar { width:150px; height:34px; background:#111; border-radius:3px; margin:4px auto; color:#ccc; font-size:9px; text-align:center; padding-top:3px; }
   .ledbar i { display:inline-block; width:4px; height:4px; margin:1px; background:#143a14; }
   .ledbar i.on { background:#3f3; box-shadow:0 0 3px #3f3; }
@@ -105,10 +120,42 @@
   body.mobile.landscape { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
   body.mobile.landscape #top { grid-column:1 / -1; }
   body.mobile.landscape #kbdwrap { align-self:center; }
+  /* Views (setView() in the script): either part can be hidden, and the mini keyboard replaces the full one */
+  body.noscreen #screenwrap, body.nokbd #kbdwrap { display:none; }
+  body.noscreen #kbdwrap { margin:auto; }
+  body.embed #top { display:none; } body.embed #palpanel { top:12px; max-height:calc(100vh - 24px); } /* the app has these controls in its own top bar */
+  .blocks[hidden] { display:none; }
+  /* the name sits in a gap between the keys, so it takes no row of its own */
+  #kbd .brand { position:absolute; left:749px; top:14px; width:378px; height:30px; margin:0; align-items:center; font-size:12px; letter-spacing:1px; white-space:nowrap; }
+  #kbd.bbc .brand { left:430px; width:545px; top:77px; height:24px; }
+  #kinds { display:flex; }
+  #kinds[hidden], body.mobile #kinds { display:none; }
+  #top #kinds button { border-radius:0; } #top #kinds button + button { border-left:0; } #top #kinds button[aria-pressed=true] { background:#d9d7cf; color:#1a1a1a; }
+  /* mini: five rows, with the dial at their end */
+  #kbd.mini .blocks { gap:14px; } #kbd.mini .brand { display:none; } #kbd.mini .key { width:55px; }
+  #kbd.mini #far { gap:4px; } #kbd.mini .ledbar { margin:0 auto; } #kbd.mini .dialinfo { display:none; }
+  #kbd.mini .dial { width:100px; height:100px; margin:3px auto 0; } #kbd.mini .dialway { margin-top:3px; }
+  /* BBC: the dedicated-layout keyboard. Keys, captions and frames are placed one by one (BBC in the script) */
+  #kbd.bbc { background:#53554f; }
+  #bbcblocks:not([hidden]) { display:block; position:relative; width:1578px; height:370px; }
+  #bbcblocks .key { position:absolute; }
+  #bbcblocks #dialkeys .key { position:relative; }
+  #bbcblocks .caption { position:absolute; text-align:center; color:#eee; font-size:11px; font-weight:600; letter-spacing:.6px; }
+  #bbcblocks .frame { position:absolute; border:1.5px solid #ddd; border-radius:6px; }
+  #bbcblocks .frame span { position:absolute; top:-8px; left:50%; transform:translateX(-50%); padding:0 5px; background:#53554f; color:#eee; font-size:11px; font-weight:600; letter-spacing:.6px; white-space:nowrap; }
+  #bbcblocks .guard { position:absolute; border:5px solid #3c3e39; border-top:0; border-radius:0 0 10px 10px; box-shadow:0 1px 0 #777; }
+  #bbcblocks .grille { position:absolute; background:repeating-linear-gradient(90deg,#30312d 0 2px,transparent 2px 10px); }
+  #bbcblocks #far { position:absolute; gap:4px; } #kbd:not(.full) #dialkeys { order:-1; justify-content:center; } #bbcblocks .dialinfo { display:none; }
+  #bbcblocks .key { background:#d6d3ca; } #bbcblocks .key .t { color:inherit; } #bbcblocks .dial { width:132px; height:132px; margin:2px auto; }
+  #bbcblocks .key.white { background:#e9e7e1; color:#6b2a24; } #bbcblocks .key.gray { background:#aeaca2; } #bbcblocks .key.brown { background:#8d8278; }
+  #bbcblocks .key.blue { background:#6fa9ea; } #bbcblocks .key.red { background:#dc2f2c; color:#1a1a1a; } #bbcblocks .key.red .t, #bbcblocks .key.red .s { color:#1a1a1a; }
+  #bbcblocks .key.pink { background:#c9697f; } #bbcblocks .key.yellow { background:#e0bd35; } #bbcblocks .key.purple { background:#8187e0; }
+  #bbcblocks .key .led { right:auto; left:4px; border-radius:1px; height:5px; }
+  #bbcblocks .ledbar { background:#3a3d42; }
 </style>
 </head>
 <body>
-<div id="top"><b>BVE-9100</b><div id="obstape" hidden title="Record tape in OBS Studio (obs/bve9100_obs.py): each edit the editor records is recorded by OBS as a segment of the record tape; Export conforms them into one file"><span class="lamp" id="otlamp"></span><span class="name">OBS TAPE</span><label title="Record the editor's edits in OBS"><input type="checkbox" id="otarm">Record edits</label><span class="info" id="otinfo">empty</span><button id="otundo" title="Remove the last segment from the tape (the OBS recording is kept)">Undo</button><button id="otclear" title="Empty the tape (the OBS recordings are kept)">Clear</button><button id="otexport" title="Conform the tape into one file with ffmpeg">Export</button><span class="msg" id="otmsg"></span></div><div id="gpibox" hidden title="GPI outputs 0-3 (SETUP GPI events, GPI mode TEST FIRE). Each pulse is also sent to the MAXINE! emulator (--gpi-udp)."><span>GPI</span><i></i><i></i><i></i><i></i></div><span style="flex:1"></span><label id="fkmode" title="What your computer's F1-F10 keys do: the BKE-9400A F1-F8 keys (F9-F12 = PF1-PF4), or the source keys R, P1-P6, AUX1, AUX2, BLACK (Esc = R, F1-F6 = P1-P6, F7/F8 = AUX1/AUX2, F9 = BLACK; Shift gives the F keys and INIT). Shift+Space switches."><span>F keys</span><input type="checkbox" id="fksrc"><i></i><span>Source</span></label><button id="palbtn" title="Edit the editor's colour palette and inject it into SRAM">Palette</button></div>
+<div id="top"><b>BVE-9100</b><div id="obstape" hidden title="Record tape in OBS Studio (obs/bve9100_obs.py): each edit the editor records is recorded by OBS as a segment of the record tape; Export conforms them into one file"><span class="lamp" id="otlamp"></span><span class="name">OBS TAPE</span><label title="Record the editor's edits in OBS"><input type="checkbox" id="otarm">Record edits</label><span class="info" id="otinfo">empty</span><button id="otundo" title="Remove the last segment from the tape (the OBS recording is kept)">Undo</button><button id="otclear" title="Empty the tape (the OBS recordings are kept)">Clear</button><button id="otexport" title="Conform the tape into one file with ffmpeg">Export</button><span class="msg" id="otmsg"></span></div><div id="gpibox" hidden title="GPI outputs 0-3 (SETUP GPI events, GPI mode TEST FIRE). Each pulse is also sent to the MAXINE! emulator (--gpi-udp)."><span>GPI</span><i></i><i></i><i></i><i></i></div><span style="flex:1"></span><label id="fkmode" title="What your computer's F1-F10 keys do: the BKE-9400A F1-F8 keys (F9-F12 = PF1-PF4), or the source keys R, P1-P6, AUX1, AUX2, BLACK (Esc = R, F1-F6 = P1-P6, F7/F8 = AUX1/AUX2, F9 = BLACK; Shift gives the F keys and INIT). Shift+Space switches."><span>F keys</span><input type="checkbox" id="fksrc"><i></i><span>Source</span></label><button id="kbdtoggle" hidden>Hide keyboard</button><div id="kinds" hidden role="group" aria-label="Keyboard layout"><button data-kind="full" title="The BKE-9400A keyboard">Full</button><button data-kind="mini" title="The same keys in five rows, without the digits and letters typed on the computer's keyboard">Mini</button><button data-kind="bbc" title="The dedicated layout, as on the BBC's keyboard">BBC</button></div><button id="palbtn" title="Edit the editor's colour palette and inject it into SRAM">Palette</button></div>
 <div id="palpanel" hidden>
   <h3><span>VDU COLOUR PALETTE</span><button id="palclose" title="Close">✕</button></h3>
   <select id="palpreset"></select>
@@ -123,17 +170,20 @@
 <div id="screenwrap"><canvas id="screen" width="960" height="580"></canvas></div>
 <div id="kbdwrap"><div id="kbd">
   <div class="brand"><span>SONY</span><span>BVE-9100 SYSTEM</span></div>
-  <div class="blocks">
+  <div class="blocks" id="fullblocks">
     <div class="block" id="left"></div>
     <div class="block" id="main"></div>
     <div class="block" id="right"></div>
     <div class="block" id="far">
       <div class="ledbar">SEARCH<br><span id="searchleds"></span><div class="dirs"><span><b class="dir" id="ledrev"></b>◀◀ REVERSE</span><span>FORWARD ▶▶<b class="dir" id="ledfwd"></b></span></div></div>
       <div class="row" id="dialkeys"></div>
-      <div class="dial" id="dial" title="search dial: drag around (or use the mouse wheel); SHTL / JOG / DMC select the mode"><div class="mark"></div><div class="cap"></div></div>
+      <div class="dial" id="dial" title="search dial: drag it as the switch below says, or use the mouse wheel; SHTL / JOG / DMC select the mode"><div class="face"><div class="mark"></div></div></div>
+      <div class="dialway" id="dialway" role="group" aria-label="How to drag the dial"><button data-way="side" title="Drag left or right">◀ L/R ▶</button><button data-way="twirl" title="Drag around the centre">↻ TWIRL</button></div>
       <div class="dialinfo" id="dialinfo"></div>
     </div>
   </div>
+  <div class="blocks" id="miniblocks" hidden><div class="block" id="mini"></div><div class="block" id="miniright"></div></div>
+  <div class="blocks" id="bbcblocks" hidden></div>
 </div></div>
 <script>
 // ---------------------------------------------------------------------------------------------
@@ -221,6 +271,64 @@ const RIGHT = [
   [K("1","1",{shift:"SFT+1"}), K("2","2",{shift:"SFT+2"}), K("3","3",{shift:"SFT+3"}), K("+","+",{c:"blue"})],
   [K("0","0",{shift:"SFT+0"}), K("00","00"), K("F/TC","F/TC"), K("-","-")],
 ];
+// BBC keyboard: the dedicated layout (functions in captioned groups), transcribed from a photo, with all rows on one grid. [x in pixels, row, keys...];
+// `ch` is the character in the key's corner, for CAPS. Letters are typed on the computer's keyboard.
+const BBC_PITCH = 57, bbcY = (row) => row ? 27+43*row : 12;   // a little more under the top row, for the captions
+const BBC = [
+  [402, 0, ...[1,2,3,4].map(i=>K("F"+i,"F"+i,{px:68,ctrl:"CTL+F"+i}))], [699, 0, ...[5,6,7,8].map(i=>K("F"+i,"F"+i,{px:68,ctrl:"CTL+F"+i}))],
+  [1008, 0, K("R","MONI-R",{s:"ALL R",ctrl:"ALL R"}), ...[1,2,3,4,5,6].map(i=>K("P"+i,"MONI-P"+i,{ctrl:"P"+(i+6)})), K("AUX1","MONI-AUX1",{s:"#1",ctrl:"#1"}), K("AUX2","MONI-AUX2",{s:"#2",ctrl:"#2"}), K("BLACK","MONI-BLACK",{s:"EFF",ctrl:"EFF (XPT)"})],
+  [0, 0, K("A1","MONI-A1",{s:"SUPER",ctrl:"SUPER"}), K("A2","MONI-A2"), K("A3","MONI-A3"), K("A4","MONI-A4")],
+  [0, 2, K("INIT","INIT",{c:"gray"}), K("Q-TRC","QUICK-TRACE",{t:"TRACE",shift:"TRACE",c:"gray"}), K("LOAD","LOAD TAPE",{t:"UNLOD\nTAPE",shift:"UNLOAD TAPE",c:"gray"}), K("SWER","SWER LOCAL",{t:"MIXER\nLOCAL",shift:"MIXER LOCAL",c:"gray"})],
+  [0, 3, K("DISK","DISK",{t:"TEST",shift:"TEST",c:"brown"}), K("MULTI\nEDL","MULTI-EDL",{t:"SETUP",shift:"SET UP",s:"T-RESET",ctrl:"TMR-RESET",c:"gray"}), K("SAVE","SAVE SSU",{t:"LOAD\nSSU",shift:"LOAD SSU",c:"gray"}), K("SAVE","SAVE EDL",{t:"LOAD\nEDL",shift:"LOAD EDL",c:"blue"})],
+  [0, 4, K("RENUM","RENUM",{c:"blue"}), K("GAP","GAP",{t:"CLEAN",shift:"CLEAN",c:"blue"}), K("SCROL","SCROL",{t:"SORT",shift:"SORT",s:"AUT-SCR",ctrl:"AUTO SCROL",c:"blue"}), K("MOD\nEDL","MOD EDL",{s:"STOR ED",ctrl:"STOR ED",c:"red"})],
+  [0, 5, K("MOVE","MOVE",{s:"COPY",ctrl:"COPY",c:"blue"}), K("INSRT","INSRT",{c:"blue"}), K("DEL","DEL",{c:"blue"}), K("CORCT","CRCT",{s:"APPEND",ctrl:"APPEND",c:"blue"})],
+  [0, 6, K("","",{c:"gray"}), K("DEL\nEVENT","DEL EVENT",{t:"MXMEM",shift:"MXMEM",c:"gray"}), K("MOD\nEVENT","MOD EVENT",{t:"SWMEM",shift:"SWMEM",c:"gray"}), K("CREAT\nEVENT","CREAT EVENT",{t:"DMMEM",shift:"DMC MEM",c:"gray"})],
+  [0, 7, K("","",{c:"gray"}), K("TMP-R","TMP_R",{t:"U-BIT",shift:"U-BIT",c:"gray"}), K("EDIT#","EDIT",{t:"BLOCK",shift:"BLOCK",c:"gray"}), K("MA/SL","MA/SL",{c:"gray"})],
+  [282.5, 2, K("REC","REC",{t:"AUT-R",shift:"AUTO REC",c:"red"})],
+  [254, 4, K("PREVIEW","PREVIEW",{t:"MULTI-PVW",shift:"MULTI-PVW",s:"LEARN",ctrl:"LEARN",c:"white",px:109,ch:"CAPS"})],
+  [254, 5, K("R-PVW","R-PVW",{t:"SWPVW",shift:"SWPVW",c:"white"}), K("P-PVW","P-PVW",{t:"MPPVW",shift:"MPPVW",s:"P-LRN",ctrl:"P-LEARN",c:"white"})],
+  [254, 6, K("RE-\nPLAY","REPLAY",{c:"white"}), K("GO TO","GO TO",{t:"SYNC-\nPLAY",shift:"SYNC PLAY",s:"PREROLL",ctrl:"PREROLL",c:"white"})],
+  [254, 7, K("CTRL","",{c:"red",mod:"ctrl"}), K("SCRPD","SCRPD",{t:"OUT",shift:"OUT",s:"EFF",ctrl:"EFF (PVW)"})],
+  [402, 2, K("CUT","CUT",{ch:"Q",c:"pink",ctrl:"CTL+CUT"}), K("DISS","DISS",{ch:"W",c:"pink",ctrl:"CTL+DISS"}), K("WIPE","WIPE",{ch:"E",c:"pink"}), K("KEY","KEY",{ch:"R",t:"PTNKY",shift:"PTNKY",c:"pink"}), K("MAN","MAN",{ch:"T",t:"MAN-R",shift:"MAN-R",c:"pink"})],
+  [402, 4, K("V","V",{ch:"A",t:"ASMBL",shift:"ASMBL",s:"1ST-ED",ctrl:"1ST - ED",c:"purple"}), K("A1","A1",{ch:"S",c:"purple"}), K("A2","A2",{ch:"D",c:"purple"}), K("A3","A3",{ch:"F",c:"purple"}), K("A4","A4",{ch:"G",c:"purple"})],
+  [402, 6, K("AUX","AUX",{ch:"Z",s:"BAK AUX",ctrl:"BAK AUX",c:"gray"}), K("SY-GR","SY-GR",{ch:"X",t:"DMC-\nRANGE",shift:"DMC RANGE",c:"gray"}), K("REEL","REEL",{ch:"C",t:"XPT\nASIGN",shift:"XPT-ASSIGN",c:"gray"}), K("GPI","GPI",{ch:"V",t:"NOTE",shift:"NOTE",c:"brown"}), K("TIME","TIME TRACK",{ch:"B",t:"ACT\nTRACK",shift:"ACT TRACK",s:"TRK SCR",ctrl:"TRACK SCROL",c:"brown"})],
+  [707, 2, K("RECAL","RECALL",{ch:"Y",s:"RCL SCR",ctrl:"RECAL SCROL",c:"blue"}), K("BS","BS",{ch:"U",t:"SAVE",shift:"SAVE",s:"BANK-BS",ctrl:"BANK BS",c:"blue"}), K("FS","FS",{ch:"I",t:"XCHG",shift:"XCHG",s:"BANK-FS",ctrl:"BANK FS",c:"blue"}), K("X","LAST-X",{ch:"O",t:"EDIT\nLAST",shift:"LAST EDIT",c:"blue"}), K("RECAL","RECAL-CONST",{ch:"P",t:"STORE\nCONST",shift:"STORE CONST",s:"RCL SEG",ctrl:"RECAL SEGMT",c:"blue"})],
+  [707, 4, K("SPLIT","SPLIT",{ch:"H",t:"SPEED",shift:"SPEED",c:"brown"}), K("IN SET","SET IN",{ch:"J",t:"BACK",shift:"BACK-IN",s:"SY-TIME",ctrl:"SY-TIME",c:"yellow"}), K("OUT SET","SET OUT",{ch:"K",t:"BACK",shift:"BACK-OUT",c:"yellow"}), K("DUR SET","SET DUR",{ch:"L",t:"BACK",shift:"BACK-DUR",s:"BAK SCR",ctrl:"BACK SCROL",c:"blue"}), K("CLR1","CLR 1",{t:"CLEAR",shift:"CLEAR",s:"CLR ALL",ctrl:"CLR ALL",c:"gray"})],
+  [707, 6, K("MARK IN","MARK-IN",{ch:"N",s:"MRK SPD",ctrl:"MRK SPD",c:"yellow",px:80.5}), K("MARK OUT","MARK-OUT",{ch:"M",ctrl:"LAST MARK",c:"yellow",px:80.5}), K("MARK\nSPLIT","MARK-SPLIT",{ch:",",t:"K-DLY",shift:"MARK-DLY",c:"blue"}), K("MARK\nCONST","MARK-CONST",{ch:".",t:"U-BIT",shift:"MARK-USR",c:"blue"})],
+  [394, 7, K("SHIFT","",{c:"gray",mod:"shift",px:100}), K("ALL STOP","ALL STOP",{c:"gray",px:312,shift:"SFT+ALLSTOP",ctrl:"CTL+ALLSTOP"}), K("STP/STRT","STOP/START",{c:"gray",px:76}), K("SHIFT","",{c:"gray",mod:"shift",px:100})],
+  [1008, 1, K("PF1","PF1",{t:"PF5",shift:"PF5",s:"LRN PF",ctrl:"LRN PF",c:"gray"}), K("PF2","PF2",{t:"PF6",shift:"PF6",c:"gray"}), K("PF3","PF3",{t:"PF7",shift:"PF7",c:"gray"}), K("PF4","PF4",{t:"PF8",shift:"PF8",s:"DISP PF",ctrl:"DISP PF",c:"gray"})],
+  [1008, 2, ...["7","8","9"].map(n=>K(n,n,{shift:"SFT+"+n})), K("=","=",{t:"ARITH",shift:"ARITH",c:"blue"})],
+  [1008, 3, ...["4","5","6"].map(n=>K(n,n,{shift:"SFT+"+n})), K("*","*",{t:"/",shift:"/",c:"blue"})],
+  [1008, 4, ...["1","2","3"].map(n=>K(n,n,{shift:"SFT+"+n})), K("+","+",{c:"white"})],
+  [1008, 5, K("0","0",{shift:"SFT+0"}), K("00","00"), K("F/TC","F/TC",{c:"white"}), K("-","-",{c:"white"})],
+  [1008, 6, K("←","CURSOR LEFT",{s:"|←",shift:"SFT+LEFT",ctrl:"CTL+LEFT",c:"gray"}), K("↑","CURSOR UP",{shift:"SFT+UP",ctrl:"CTL+UP",c:"gray"}), K("→","CURSORRIGHT",{s:"→|",shift:"SFT+RIGHT",ctrl:"CTL+RIGHT",c:"gray"}), K("RET","RET",{shift:"SFT+RETURN",ctrl:"CTL+RETURN",c:"gray"})],
+  [1008, 7, K("NO","NO",{c:"brown"}), K("↓","CURSOR DOWN",{shift:"SFT+DOWN",ctrl:"CTL+DOWN",c:"gray"}), K("ENTER","ENTER",{shift:"SFT+ENTER",ctrl:"CTL+ENTER",c:"brown",px:109})],
+  [1293, 1, K("PLAY","PLAY",{t:"SCAN",shift:"SCAN",ctrl:"MEM PLAY",c:"white"}), K("STILL","STILL",{t:"STOP",shift:"STOP",s:"STB OFF",ctrl:"STANDBY OFF",c:"white"}), K("REW","REW",{t:"PLAY-",shift:"PLAY -",s:"FRZ OFF",ctrl:"FREEZE-OFF",c:"white"}), K("FF","FF",{t:"PLAY+",shift:"PLAY +",s:"FRZ ON",ctrl:"FREEZE-ON",c:"white"}), K("SLOW","SLOW",{s:"EJECT",ctrl:"EJECT",c:"white"})],
+];
+// [text, x, width, the row it stands above]; [text, x, y, width, height]
+const BBC_CAPTIONS = [["MONITOR",0,223,0],["EFFECT TYPE",402,280,2],["EDIT MODE",402,280,4],["SPECIAL",402,280,6],["EDL",707,280,2],["TIME SET",707,280,4],["TIME MARK",707,280,6],["SOURCE",1008,565,0]];
+const BBC_FRAMES = [["AUTO CONTROL",244,bbcY(2)-15,129,bbcY(7)-bbcY(2)+59],["MANUAL CONTROL",1281,bbcY(1)-9,297,bbcY(7)-bbcY(1)+53]];
+// The character a key types goes in its corner, and the SHIFT legends of the crowded keys above the plain ones, as on the rest
+const LEGENDS={"REC OFF":["AUTO REC","REC OFF"],"TIME TRACK":["ACT\nTRACK","TIME"],"SET IN":["BACK","IN SET"],"SET OUT":["BACK","OUT SET"],"SET DUR":["BACK","DUR SET"],
+  "MARK-IN":["SPLIT","MARK IN"],"MARK-OUT":["K-DLY","MARK OUT"],"MARK-CONST":["U-BIT","MARK\nCONST"],"RECAL-CONST":["STORE\nCONST","RECAL"]};
+MAIN.flat().forEach(k=>{ const c=k.t && k.t.match(/^(CAPS|[A-Z;:,.\/])(?:\n|$)/); if(c){ k.ch=c[1]; k.t=k.t.slice(c[0].length); }
+  const l=LEGENDS[k.fn]; if(l) [k.t,k.m]=l; });
+// Mini keyboard: the same keys closed up into five rows. Left out is what the computer's keyboard types anyway (letters,
+// digits, arrows) and what is rarely used. Digit keys have their EDL function without SHIFT.
+const KEYS={}; [LEFT,MAIN,RIGHT].flat(2).forEach(k=>{ if(k.fn && !KEYS[k.fn]) KEYS[k.fn]=k; });
+const pick=(...names)=>names.map(n=>({...KEYS[n], ch:'', w:'', cls:''}));
+const edl=(...digits)=>digits.map(n=>{ const k=KEYS[n]; return {...k, m:k.t, t:'', fn:k.shift, shift:undefined}; });
+const MOD=(m,c)=>K(m,'',{c,mod:m.toLowerCase()==='ctrl' ? 'ctrl' : 'shift'});
+const MINI = [
+  pick("F1","F2","F3","F4","F5","F6","F7","F8","INIT","CLR 1","NO","YES","RET","ENTER"),
+  pick("MONI-R","MONI-P1","MONI-P2","MONI-P3","MONI-P4","MONI-P5","MONI-P6","MONI-AUX1","MONI-AUX2","MONI-BLACK","MONI-A1","MONI-A2","MONI-A3","MONI-A4"),
+  pick("PREVIEW","P-PVW","R-PVW","REC OFF","REPLAY","GO TO","GPI","V","A1","A2","CUT","DISS","WIPE","KEY"),
+  [MOD("CTRL","red"), ...pick("R","P1","P2","P3","P4","P5","P6","SPLIT","SET IN","SET OUT","SET DUR","TIME TRACK","MAN")],
+  [MOD("SHIFT"), ...pick("REW","FF","STILL","PLAY","SLOW"), {...KEYS["ALL STOP"], w:'', px:175}, ...pick("STOP/START","MARK-IN","MARK-OUT","MARK-CONST","RECAL-CONST")],
+];
+const MINIRIGHT = [
+  pick("PF1","PF2","PF3","PF4"), pick("EDIT","REEL","MOD EVENT","SCRPD"), edl("1","2","3","4"), edl("5","6","7","8"), [...edl("9","0"), ...pick("BS","FS")],
+];
 const DIAL = [K("SHTL","SHTL"), K("JOG","JOG",{t:"SYNC",shift:"SYNC JOG",s:"MEM JOG",ctrl:"MEM JOG"}), K("DMC","DMC")];
 
 // Key lamps, driven by the editor's keyboard commands ('L' source / audio lamps, 'D' dial mode):
@@ -265,10 +373,10 @@ function searchLeds(l){
 let shift=false, ctrl=false;
 const KEYEL={};   // wire code -> on-screen key that sends it (first one wins: main block before the numeric pad)
 const KEYDEF={};  // plain wire code -> key definition (for the CTRL legend of a physical key)
-function mk(k){
+function mk(k, def=true){
   const d=document.createElement('div');
   d.className='key '+(k.c||'')+' '+(k.w||'')+' '+(k.cls||'');
-  d.innerHTML=(k.t?`<div class="t">${k.t}</div>`:'')+`<div class="m">${k.m}</div>`+(k.s?`<div class="s">${k.s}</div>`:'')+(LAMPS[k.fn]?'<div class="led"></div>':'');
+  d.innerHTML=(k.t?`<div class="t">${k.t}</div>`:'')+`<div class="m">${k.m}</div>`+(k.s?`<div class="s">${k.s}</div>`:'')+(k.ch?`<div class="ch">${k.ch}</div>`:'')+(LAMPS[k.fn]?'<div class="led"></div>':'');
   if(LAMPS[k.fn]) d.dataset.lamp=JSON.stringify(LAMPS[k.fn]);
   const wire=(fn)=>fn?WIRE[fn]:null;
   const tip=[]; if(k.fn) tip.push(`${k.fn} = ${wire(k.fn)}`); if(k.shift) tip.push(`SHIFT: ${k.shift} = ${wire(k.shift)}`); if(k.ctrl) tip.push(`CTRL: ${k.ctrl} = ${wire(k.ctrl)}`);
@@ -282,30 +390,54 @@ function mk(k){
     send(code);
     d.classList.add('down'); setTimeout(()=>d.classList.remove('down'),150);
   };
-  d.dataset.mod=k.mod||'';
-  for(const fn of [k.fn,k.shift,k.ctrl]){ const c=fn&&WIRE[fn]; if(c && !KEYEL[c]) KEYEL[c]=d; }
-  { const c=k.fn&&WIRE[k.fn]; if(c && !KEYDEF[c]) KEYDEF[c]=k; }
+  d.dataset.mod=k.mod||''; if(k.px) d.style.width=k.px+'px';
+  d.wires=[k.fn,k.shift,k.ctrl].map(fn=>fn&&WIRE[fn]).filter(Boolean);
+  if(def){ const c=k.fn&&WIRE[k.fn]; if(c && !KEYDEF[c]) KEYDEF[c]=k; }
   return d;
 }
 function refreshMods(){ document.querySelectorAll('.key').forEach(e=>{ if(e.dataset.mod==='shift') e.classList.toggle('held',shift); if(e.dataset.mod==='ctrl') e.classList.toggle('held',ctrl);}); }
-function fill(id, rows){ const b=document.getElementById(id); rows.forEach(r=>{ const row=document.createElement('div'); row.className='row'; r.forEach(k=>row.appendChild(mk(k))); b.appendChild(row); }); }
+// the keys of the keyboard on show are the ones that light while typed
+function mapKeys(){ for(const c in KEYEL) delete KEYEL[c];
+  document.querySelectorAll('.blocks:not([hidden]) .key').forEach(d=>d.wires.forEach(c=>{ if(!KEYEL[c]) KEYEL[c]=d; })); }
+function fill(id, rows, def){ const b=document.getElementById(id); rows.forEach(r=>{ const row=document.createElement('div'); row.className='row'; r.forEach(k=>row.appendChild(mk(k,def))); b.appendChild(row); }); }
 fill('left',LEFT); fill('main',MAIN); fill('right',RIGHT); DIAL.forEach(k=>document.getElementById('dialkeys').appendChild(mk(k)));
+fill('mini',MINI,false); fill('miniright',MINIRIGHT,false);
+(function(){
+  const box=document.getElementById('bbcblocks'), px=(e,x,y,w,h)=>{ Object.assign(e.style,{left:x+'px',top:y+'px'}); if(w) e.style.width=w+'px'; if(h) e.style.height=h+'px'; box.appendChild(e); return e; };
+  const div=(cls,html='')=>{ const e=document.createElement('div'); e.className=cls; e.innerHTML=html; return e; };
+  BBC_FRAMES.forEach(([name,...at])=>px(div('frame',`<span>${name}</span>`),...at));
+  px(div('guard'),273,bbcY(2)+4,61,48); px(div('grille'),256,14,110,34);
+  BBC_CAPTIONS.forEach(([name,x,w,y])=>px(div('caption',name),x,bbcY(y)-15,w));
+  BBC.forEach(([x,y,...keys])=>{ for(const k of keys){ px(mk(k,false),x,bbcY(y)); x+=k.px ? k.px+5 : BBC_PITCH; } });
+})();
+mapKeys();
 // ---------------------------------------------------------------------------------------------
 // Search dial: the keyboard keeps an up/down counter that the editor (MANCNT) polls every frame.
-// Dragging the knob around its centre turns it (DIAL_COUNTS per revolution); the counts are sent to
-// the emulator in small batches. In SHTL mode the editor uses the accumulated position (spring-free
-// ring: drag back to the centre mark to stop), in JOG / DMC mode the movement.
+// The switch below it picks how it is dragged: right or left, or around its centre. Either way it turns
+// only while the pointer moves (DIAL_COUNTS per revolution); the counts are sent to the emulator in small
+// batches. Right or left is fine in JOG, 10 px to a frame, and coarser in SHTL and DMC. In SHTL mode the editor uses the
+// accumulated position (spring-free ring: drag back to the centre to stop), in JOG / DMC mode the movement.
 // ---------------------------------------------------------------------------------------------
-const DIAL_COUNTS=120;
+const DIAL_COUNTS=120, JOG_DEG_PER_PX=0.3, DIAL_DEG_PER_PX=1.5;
 (function(){
-  const el=document.getElementById('dial'), info=document.getElementById('dialinfo');
-  let angle=0, last=null, pend=0, frac=0, busy=false;
-  const ang=(e)=>{ const r=el.getBoundingClientRect(); return Math.atan2(e.clientY-(r.top+r.height/2), e.clientX-(r.left+r.width/2)); };
-  function turn(deg){ angle+=deg; el.style.transform=`rotate(${angle}deg)`; frac+=deg*DIAL_COUNTS/360; const n=Math.trunc(frac); if(n){ frac-=n; pend+=n; flush(); } }
+  const el=document.getElementById('dial'), ways=document.querySelectorAll('#dialway button');
+  const face=el.querySelector('.face'), mark=el.querySelector('.mark');
+  let way='side', angle=155, last=null, pend=0, frac=0, busy=false;
+  const show=()=>{ face.style.transform=`rotate(${angle}deg)`; mark.style.transform=`rotate(${-angle}deg)`; };
+  show();
+  function turn(deg){ angle+=deg; show(); frac+=deg*DIAL_COUNTS/360; const n=Math.trunc(frac); if(n){ frac-=n; pend+=n; flush(); } }
   async function flush(){ if(busy||!pend) return; busy=true; const n=pend; pend=0;
     try{ await fetch('/dial',{method:'POST',body:(n>0?'+':'')+n}); }catch(e){} busy=false; if(pend) flush(); }
-  el.addEventListener('pointerdown',e=>{ last=ang(e); el.setPointerCapture(e.pointerId); el.classList.add('drag'); });
-  el.addEventListener('pointermove',e=>{ if(last===null) return; const a=ang(e); let d=(a-last)*180/Math.PI; if(d>180) d-=360; if(d<-180) d+=360; last=a; turn(d); });
+  const around=e=>{ const r=el.getBoundingClientRect(); return Math.atan2(e.clientY-(r.top+r.height/2), e.clientX-(r.left+r.width/2))*180/Math.PI; };
+  const at=e=>way==='twirl' ? around(e) : e.clientX;
+  function setWay(w){ way=w; ways.forEach(b=>b.setAttribute('aria-pressed', b.dataset.way===w)); }
+  ways.forEach(b=>b.addEventListener('click',()=>{ b.blur(); setWay(b.dataset.way); try{ localStorage.setItem('bve-dial',way); }catch(e){} }));
+  let saved=null; try{ saved=localStorage.getItem('bve-dial'); }catch(e){}
+  setWay(saved==='twirl' ? 'twirl' : 'side');
+  el.addEventListener('pointerdown',e=>{ last=at(e); el.setPointerCapture(e.pointerId); el.classList.add('drag'); });
+  el.addEventListener('pointermove',e=>{ if(last===null) return; const now=at(e); let d=now-last; last=now;
+    if(way==='twirl'){ if(d>180) d-=360; if(d<-180) d+=360; } else d*=lastScr?.lamps?.dial===1 ? JOG_DEG_PER_PX : DIAL_DEG_PER_PX;
+    if(d) turn(d); });
   const up=e=>{ last=null; el.classList.remove('drag'); };
   el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up);
   el.addEventListener('wheel',e=>{ e.preventDefault(); turn(e.deltaY>0?6:-6); },{passive:false});
@@ -325,7 +457,7 @@ const UNSHIFTED={Semicolon:';',Quote:"'",Comma:',',Period:'.',Slash:'/',Minus:'-
 // F-key mode switch (remembered in this browser); Shift+Space flips it
 const fksrc=document.getElementById('fksrc');
 try{ fksrc.checked=localStorage.getItem('bve-fkeys')==='source'; }catch(e){}
-function saveFk(){ try{ localStorage.setItem('bve-fkeys',fksrc.checked?'source':'fkeys'); }catch(e){} }
+function saveFk(){ try{ localStorage.setItem('bve-fkeys',fksrc.checked?'source':'fkeys'); }catch(e){} tellApp({bveSourceKeys:fksrc.checked}); }
 fksrc.addEventListener('change',()=>{ fksrc.blur(); saveFk(); });
 // the function a physical key stands for without modifiers
 function plainFn(e){
@@ -409,6 +541,8 @@ const OX=10, OY=10;
 let lastScr=null, previewPal=null;   // previewPal: palette editor preview (6-bit RGB x 16) or null
 // Mobile layout (see the body.mobile styles): a touch screen. A desktop browser keeps the full keyboard at any size.
 const COARSE=window.matchMedia('(pointer: coarse)');
+let VIEW={screen:true, keyboard:'full', beside:0};   // keyboard: 'full' | 'mini' | 'bbc' | 'off'; beside: pixels left free right of the screen
+const EMBED=!window.BVE_WEB && new URLSearchParams(location.search).has('embed');
 let lastKz=0;   // the keyboard's zoom at the last layout (0: not the mobile layout)
 function layout(){
   const W=window.innerWidth, H=window.innerHeight, mobile=COARSE.matches;
@@ -426,9 +560,17 @@ function layout(){
     kz=Math.min(1, Math.max(0.5, room/kh));
   } else {
     // natural size, shrunk only if it does not fit the window width or would take over 60% of the height
-    kz=Math.min(1, (W-20)/kw, 0.6*H/kh);
+    // (with the screen hidden the keyboard has the window to itself, and may grow)
+    const most=document.body.classList.contains('embed') ? 1.5 : 1, side=VIEW.screen ? 0 : VIEW.beside;
+    kz=VIEW.screen ? Math.min(most, (W-20)/kw, (most>1 ? 0.5 : 0.6)*H/kh)
+                   : Math.min(1.5, (W-side-20)/kw, (H-document.getElementById('top').offsetHeight-20)/kh);
+    if(!(kz>0 && isFinite(kz))) kz=1;   // keyboard hidden
   }
   kbd.style.zoom=kz;
+  for(const id of ['top','screenwrap']) document.getElementById(id).style.marginRight=VIEW.beside+'px';
+  const apart=VIEW.beside && !VIEW.screen;
+  kwrap.style.marginLeft=apart ? '0' : ''; kwrap.style.marginRight=apart ? VIEW.beside+'px' : '';
+  tellApp({bveKeyboardTop:VIEW.screen && VIEW.keyboard!=='off' ? Math.floor(kwrap.getBoundingClientRect().top) : H});
   // whenever the mobile keyboard is laid out afresh (a new size), start it at its main block (the left block is a
   // swipe away)
   if(mobile && kz!==lastKz){ const m=document.getElementById('main');
@@ -669,6 +811,47 @@ function render(scr){
 async function tick(){
   try{ const scr=await fetch('/screen').then(r=>r.json()); lastScr=scr; render(scr); updateLamps(scr.lamps); }catch(e){}
 }
+// Which parts show. On its own page the keyboard's layout is picked in the top bar and remembered in this
+// browser; the desktop app (desktop/) loads the page as /?embed, which has no top bar: the app has
+// those controls in its own, works them with messages, and is told their state and where the keyboard starts.
+const KINDS=['full','mini','bbc'];
+function setView(v){
+  VIEW={screen:v.screen!==false, keyboard:[...KINDS,'off'].includes(v.keyboard) ? v.keyboard : 'full', beside:v.beside||0};
+  const kind=VIEW.keyboard, $=id=>document.getElementById(id);
+  document.querySelectorAll('#kinds button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.kind===kind));
+  document.body.classList.toggle('noscreen', !VIEW.screen);
+  document.body.classList.toggle('nokbd', kind==='off');
+  if(kind!=='off'){
+    for(const k of KINDS){ $('kbd').classList.toggle(k, k===kind); $(k+'blocks').hidden=k!==kind; }
+        const far=$('far');                                   // the one search dial
+    $(kind+'blocks').appendChild(far);
+    Object.assign(far.style, kind==='bbc' ? {left:'1293px',top:bbcY(2)+'px',width:'280px'} : {left:'',top:'',width:''});
+  }
+  document.getElementById('palpanel').style.right=VIEW.beside ? VIEW.beside+12+'px' : '';
+  mapKeys(); layout();
+}
+function tellApp(message){ if(EMBED && window.parent!==window) window.parent.postMessage(message,'*'); }
+(function(){
+  if(window.BVE_WEB) return;
+  const kinds=document.getElementById('kinds'), toggle=document.getElementById('kbdtoggle');
+  let kind='full', off=false;
+  const own=()=>{ toggle.textContent=off ? 'Show keyboard' : 'Hide keyboard'; setView({keyboard:off ? 'off' : kind}); };
+  kinds.addEventListener('click',e=>{ const k=e.target.dataset.kind; if(!k) return; e.target.blur();
+    kind=k; off=false; try{ localStorage.setItem('bve-keyboard',k); }catch(err){} own(); });
+  if(EMBED){
+    document.body.classList.add('embed');
+    window.addEventListener('message',e=>{ if(window.parent===window || e.source!==window.parent || !e.data) return;
+      if(e.data.bveView){ setView(e.data.bveView); tellApp({bveSourceKeys:fksrc.checked, bvePalette:!document.getElementById('palpanel').hidden}); }
+      if(typeof e.data.bveSourceKeys==='boolean'){ fksrc.checked=e.data.bveSourceKeys; saveFk(); }
+      // keys pressed in the app's other window
+      const k=e.data.bveKeyboard; if(k) document.dispatchEvent(new KeyboardEvent(k.type==='keyup'?'keyup':'keydown',{...k,bubbles:true,cancelable:true}));
+      if(e.data.bvePalette) document.getElementById('palbtn').click(); });
+    return;
+  }
+  try{ const k=localStorage.getItem('bve-keyboard'); if(KINDS.includes(k)) kind=k; }catch(e){}
+  kinds.hidden=toggle.hidden=false; toggle.addEventListener('click',()=>{ toggle.blur(); off=!off; own(); });
+  own();
+})();
 layout();
 setInterval(tick,100); setInterval(()=>{blinkPhase^=1;},500); tick();
 
@@ -740,12 +923,12 @@ const PRESETS=[['Sony factory',SONY_PAL], ...TUESDAY.map(([n,c,a])=>[n,schemePal
   sel.onchange=()=>{ if(sel.value==='') return; cur=PRESETS[+sel.value][1].map(v=>v.slice()); show(); preview(); say(`Previewing "${PRESETS[+sel.value][0]}". Inject to keep it.`); sel.value=''; };
   document.getElementById('palinject').onclick=async()=>{
     try{ const r=await fetch('/palette',{method:'POST',body:cur.flat().join(' ')}); if(!r.ok) throw new Error(await r.text());
-      stored=(await r.json()).pal; previewPal=null; say(window.BVE_WEB ? 'Injected into SRAM. This browser keeps it.' : 'Injected into SRAM. Stop the emulator with Ctrl-C to save it to work/run/sram.bin.'); }
+      stored=(await r.json()).pal; previewPal=null; say(window.BVE_WEB ? 'Injected into SRAM. This browser keeps it.' : EMBED ? 'Injected into SRAM. It is saved when the emulator stops.' : 'Injected into SRAM. Stop the emulator with Ctrl-C to save it to work/run/sram.bin.'); }
     catch(e){ say('Inject failed: '+e.message,true); }
   };
   document.getElementById('palreload').onclick=load;
-  const close=()=>{ panel.hidden=true; previewPal=null; if(lastScr) render(lastScr); };
-  document.getElementById('palbtn').onclick=()=>{ if(panel.hidden){ panel.hidden=false; load(); } else close(); };
+  const close=()=>{ panel.hidden=true; tellApp({bvePalette:false}); previewPal=null; if(lastScr) render(lastScr); };
+  document.getElementById('palbtn').onclick=()=>{ if(panel.hidden){ panel.hidden=false; tellApp({bvePalette:true}); load(); } else close(); };
   document.getElementById('palclose').onclick=close;
 })();
 
@@ -753,13 +936,14 @@ const PRESETS=[['Sony factory',SONY_PAL], ...TUESDAY.map(([n,c,a])=>[n,schemePal
 // be shorter than the poll)
 (function(){
   if(window.BVE_WEB) return;
-  const box=document.getElementById('gpibox'), lamps=[...box.querySelectorAll('i')], until=[0,0,0,0]; let counts=null;
+  const box=document.getElementById('gpibox'), lamps=[...box.querySelectorAll('i')], until=[0,0,0,0]; let counts=null, told='';
   async function poll(){
     try{ const st=await fetch('/status',{cache:'no-store'}).then(r=>r.json());
       if(st.gpi){ box.hidden=false; const now=Date.now();
         st.gpi.forEach((on,i)=>{ if(on || (counts && st.gpi_count[i]!==counts[i])) until[i]=Math.max(until[i], now+300);
           lamps[i].classList.toggle('on', now<until[i]); });
-        counts=st.gpi_count; } }catch(e){}
+        counts=st.gpi_count;
+        const lit=until.map(t=>now<t); if(told!==lit.join()){ told=lit.join(); tellApp({bveGpi:lit}); } } }catch(e){}
     setTimeout(poll,150); }
   poll();
 })();

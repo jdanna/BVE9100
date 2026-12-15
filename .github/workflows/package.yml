@@ -1,0 +1,76 @@
+# Makes the desktop app for macOS, Windows and Linux, runs its tests with the ffmpeg that goes into it, starts each one and
+# takes a picture of it. The packages and pictures are the run's artifacts; nothing is released by itself.
+name: Package the desktop app
+on:
+  workflow_dispatch:
+  push:
+    branches: ['package/**']
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: mac, os: macos-15, shell: bash }
+          - { name: linux, os: ubuntu-22.04, shell: bash }
+          - { name: windows, os: windows-2022, shell: 'msys2 {0}' }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: bash
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - if: matrix.name == 'windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: git make diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib
+      - if: matrix.name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y nasm zlib1g-dev pkg-config xvfb libgtk-3-0 libnss3 libasound2
+      - uses: actions/cache@v4
+        with:
+          path: build-ffmpeg/bin
+          key: ffmpeg-${{ matrix.os }}-${{ hashFiles('scripts/build-ffmpeg.sh') }}
+      - name: Emulator and ffmpeg
+        run: |
+          cmake -S . -B build-app -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+          cmake --build build-app -j 4 --target bve9100
+          bash scripts/build-ffmpeg.sh
+      - run: npm ci --prefix desktop
+        shell: bash
+      - run: npm --prefix desktop run typecheck
+        shell: bash
+      - name: Tests
+        shell: bash
+        run: PATH="$PWD/build-ffmpeg/bin:$PATH" npm --prefix desktop test
+      - run: node scripts/package-app.mjs --no-native
+        shell: bash
+      - name: Start it
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          case ${{ matrix.name }} in
+            mac) node scripts/headless/app-smoke.mjs desktop/dist/BVE-9100-darwin-arm64/BVE-9100.app/Contents/MacOS/BVE-9100 desktop/dist/mac.png ;;
+            linux)
+              sudo apt-get install -y ./desktop/dist/*.deb
+              xvfb-run -a -s '-screen 0 1600x1100x24' node scripts/headless/app-smoke.mjs /opt/BVE-9100/bve-9100 desktop/dist/linux.png ;;
+            windows) node scripts/headless/app-smoke.mjs desktop/dist/BVE-9100/BVE-9100.exe desktop/dist/windows.png ;;
+          esac
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+            desktop/dist/*.deb
+            desktop/dist/*.tar.gz
+            desktop/dist/*.png
+          compression-level: 0

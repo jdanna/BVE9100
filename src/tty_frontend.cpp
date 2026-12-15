@@ -1,10 +1,18 @@
 #include "tty_frontend.h"
+#ifndef _WIN32
 #include <termios.h>
 #include <unistd.h>
 #include <sys/select.h>
+#endif
 #include <fstream>
 #include <sstream>
 
+// The terminal front-end is for Unix terminals; Windows has the page (--http)
+#ifdef _WIN32
+bool TtyFrontend::start() { return false; }
+void TtyFrontend::stop() {}
+static int read_keys(char*, int) { return 0; }
+#else
 static struct termios g_saved; static bool g_saved_ok = false;
 
 bool TtyFrontend::start() {
@@ -25,6 +33,12 @@ void TtyFrontend::stop() {
     raw_ = false;
     fputs("\033[?25h\033[0m\n", stdout); fflush(stdout);
 }
+static int read_keys(char* buf, int size) {
+    fd_set fds; FD_ZERO(&fds); FD_SET(0, &fds);
+    struct timeval tv = {0, 0};
+    return select(1, &fds, nullptr, nullptr, &tv) > 0 ? (int)read(0, buf, (size_t)size) : 0;
+}
+#endif
 // Defaults match keymap.txt (factory key assignment, see docs/keyboard-codes.md); override with --keymap FILE
 // (lines: <name> <hex> [<hex> ...]).
 // Names: single printable characters, or ENTER ESC TAB BS DEL UP DOWN LEFT RIGHT F1..F12 HOME END PGUP PGDN.
@@ -51,12 +65,8 @@ bool TtyFrontend::load_keymap(const std::string& path, std::string* err) {
 }
 std::vector<uint8_t> TtyFrontend::poll_keys() {
     std::vector<uint8_t> out;
-    fd_set fds; FD_ZERO(&fds); FD_SET(0, &fds);
-    struct timeval tv = {0, 0};
-    if (select(1, &fds, nullptr, nullptr, &tv) > 0) {
-        char buf[64]; int n = (int)read(0, buf, sizeof buf);
-        if (n > 0) pending_.append(buf, n);
-    }
+    char buf[64]; const int n = read_keys(buf, sizeof buf);
+    if (n > 0) pending_.append(buf, (size_t)n);
     while (!pending_.empty()) {
         std::string name;
         unsigned char c = pending_[0];

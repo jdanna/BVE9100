@@ -37,13 +37,21 @@
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
 }
 #landing .sub { max-width: 620px; margin-bottom: 36px; font-size: 19px; line-height: 1.65; color: var(--muted); }
-#landing .start {
+/* Wraps to two rows on a narrow phone */
+#landing .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+#landing .start, #landing .download {
   min-width: 200px; padding: 13px 32px; border: 0; border-radius: 8px; font: inherit; font-size: 15px; font-weight: 600;
   color: #000; background: var(--accent); cursor: pointer; transition: background 0.2s;
 }
 #landing .start:hover:not(:disabled) { background: var(--accent-dim); }
+/* Same size as Launch, outlined so Launch stays the main action */
+#landing .download {
+  padding: 12px 31px; border: 1px solid rgba(255,255,255,0.18); color: var(--text); background: rgba(255,255,255,0.03);
+  text-decoration: none; transition: border-color 0.2s, background 0.2s;
+}
+#landing .download:hover { border-color: rgba(255,255,255,0.32); background: rgba(255,255,255,0.07); }
 #landing .start:disabled { opacity: 0.7; cursor: default; }
-#landing .start:focus-visible, #landing .reset:focus-visible, #landing .navlink:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+#landing .start:focus-visible, #landing .download:focus-visible, #landing .reset:focus-visible, #landing .navlink:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 #landing .status { min-height: 21px; margin-top: 14px; font-size: 13px; color: var(--subtle); }
 #landing .reset {
   margin-top: 8px; border: 0; font: inherit; font-size: 13px; color: var(--muted); background: none;
@@ -82,11 +90,14 @@
   #landing .features { grid-template-columns: 1fr; padding: 0 16px 48px; }
   #landing .changelog { padding: 0 16px 48px; }
   #landing nav { padding: 0 16px; }
+  #landing .navlinks { gap: 20px; }
   #landing .wordmark { display: none; }
   #landing main { padding: 48px 16px; }
   #landing footer { padding: 24px 16px; flex-direction: column; text-align: center; }
   #landing .footer-links { justify-content: center; }
 }
+/* The logo links there too, and the two links don't fit beside it on a narrow phone */
+@media (max-width: 420px) { #landing .homelink { display: none; } }
 
 /* The top bar, as the MAXINE! Emulator's: name, small buttons, status, speed */
 #top {

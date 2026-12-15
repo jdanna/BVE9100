@@ -1,16 +1,21 @@
 {
   "name": "bve9100-emulator",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Sony BVE-9100 emulator: native build with CMake, web build with Emscripten",
   "scripts": {
     "build:desktop": "cmake -B build && cmake --build build -j",
     "start:desktop": "npm run build:desktop && ./run_ui.sh",
     "start": "npm run start:desktop",
+    "app": "npm run build:desktop && npm --prefix desktop start",
+    "package:app": "node scripts/package-app.mjs",
     "snapshot:web": "node scripts/snapshot-defaults.mjs",
     "build:web": "node scripts/build-web.mjs",
     "deploy:web": "npm run build:web && npx wrangler pages deploy dist-web --project-name bve9100-emulator --branch main",
     "preview:web": "node scripts/headless/web-server.mjs",
+    "test:edits": "node scripts/headless/edit-log.mjs",
+    "test:autorec": "node scripts/headless/auto-rec.mjs",
+    "test:app": "npm --prefix desktop test",
     "test:web": "node scripts/headless/web-boot.mjs"
   }
 }

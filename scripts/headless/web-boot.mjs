@@ -109,7 +109,7 @@ try {
   await send('Runtime.enable')
   await send('Emulation.setFocusEmulationEnabled', { enabled: true })
 
-  await start('Start emulator')
+  await start('Launch in browser')
   check(requests.includes('/emulator/a.img.gz') && requests.includes('/emulator/sram.bin.gz'), 'the first visit downloads the floppies and SRAM')
   const secs = await booted()
   check(secs * 1000 < BOOT_MS, `the machine boots (${Math.round(secs)} s)`)
@@ -134,10 +134,10 @@ try {
 
   await evaluate(`${button('Stop')}.click()`)
   await sleep(4000)
-  check((await evaluate(`!!${button('Continue')} && !document.getElementById('landing').hidden`)) === true, 'Stop returns to the startup page, offering Continue')
+  check((await evaluate(`!!${button('Launch in browser')} && !document.getElementById('landing').hidden && !document.getElementById('landreset').hidden`)) === true, 'Stop returns to the startup page, offering to start over')
 
   requests.length = 0
-  await start('Continue')
+  await start('Launch in browser')
   check(requests.some((r) => r.startsWith('/emulator/bve9100.js')) && !requests.includes('/emulator/a.img.gz') && !requests.includes('/emulator/sram.bin.gz'),
     'a second visit runs from the saved machine')
   await booted()

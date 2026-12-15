@@ -37,7 +37,7 @@ uint8_t Fdc::read8(uint32_t off) {
         if (busy_) s |= 0x01;
         if (type1_ && !busy_) {
             s &= 0xFE;
-            if (!drives_[sel_].present) s |= 0x80;
+            if (!ready()) s |= 0x80;
             if (drives_[sel_].track == 0) s |= 0x04;
             if (drives_[sel_].wp) s |= 0x40;
             s |= 0x20;                       // head loaded
@@ -80,7 +80,7 @@ void Fdc::start_command(uint8_t cmd) {
     type1_ = (cmd & 0x80) == 0;
     LOGT("FDC: cmd %02x drive %d side %d trk %d sec %d (phys trk %d)\n", cmd, sel_, side_, track_, sector_, d.track);
     if (type1_) { do_type1(cmd); return; }
-    if (!d.present) { pending_ = 1; timer_ = 2000; status_ = 0x80; return; }
+    if (!ready()) { pending_ = 1; timer_ = 2000; status_ = 0x80; return; }
     switch (cmd & 0xE0) {
     case 0x80: pending_ = 2; multi_ = cmd & 0x10; timer_ = 4000; break;     // read sector
     case 0xA0: pending_ = 3; multi_ = cmd & 0x10; timer_ = 4000; break;     // write sector
@@ -89,6 +89,7 @@ void Fdc::start_command(uint8_t cmd) {
     }
 }
 void Fdc::do_type1(uint8_t cmd) {
+    if (external_) { status_ = 0x80; pending_ = 1; timer_ = 2000; return; }
     Drive& d = drives_[sel_];
     int kind = cmd >> 4;
     int newtrk = d.track;

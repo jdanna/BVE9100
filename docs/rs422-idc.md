@@ -68,7 +68,7 @@ Status sense runs in periodic slot 2 every field: `61 20 1F` (data byte = mask o
 
 ```
 02 len 71 20 mask
-  bit0: tc-type (bit7 set = no '.' after TC), frame count (4 bytes, big-endian), 4 more bytes
+  bit0: tc-type (bit7 set = no '.' after TC, bit6 set = drop-frame tape), frame count (4 bytes, big-endian), 4 more bytes
   bit1: s0, s1   s0 = 0xC0 when the IDC is talking to the deck and the deck is in remote
                  (0x80 alone shows LOCL / TOUT, otherwise XXXX); s1 = transport:
                  04 STOP, 0C FF, 0D REW, 10 forward (var/jog), 11 reverse, 12 STILL
@@ -76,6 +76,13 @@ Status sense runs in periodic slot 2 every field: `61 20 1F` (data byte = mask o
   bit3: servo group, play code, lock, extra (02 12 20 00 shows PLAY)
   bit4: 1 byte (unknown)
 ```
+
+Drop frame belongs to the tape: with bit 6 set the editor converts that deck's count by drop-frame rules, and the points it
+sends the deck (cue, edit in) are counts of the same kind, so 01:00:00;00 is 107892 and 01:01:00;00 goes to ;02. The last column
+of the deck's line shows `d` / `n`, as a capital when the tape differs from the editor's FRAME CONTROL MODE (INIT MENU 1, item
+5), which is at 0x00806033 in the battery SRAM (1 = drop-frame). The recorder follows that setting unless told otherwise
+(`POST /devices/A`: `df 1`, `df 0`, `df auto`); the players' tapes are non-drop. `/devices` has `df` for each deck, `/status`
+the setting as `drop_frame`.
 
 Transport commands seen from the keyboard:
 
@@ -114,7 +121,7 @@ block, whose first byte (low nibble) is the sequencer phase:
 |---|---|
 | `02` + `08` | cueing |
 | `02` + `10` | parked at the cue point |
-| `03 14` | parked and locked to the start timeline |
+| `03 14` | parked and locked to the start timeline (`20` in place of `14` in AUTO REC) |
 | `04 14` | rolling in sync, and after `23 01` "sequence ended" |
 | `00` | idle |
 | bit 3 | error |
@@ -140,6 +147,25 @@ Message flow for one edit (R recorder, P1 player):
    `23 01` at the end of the post-roll; the deck stops and keeps reporting phase 4 / 14 ("ended").
 7. `23 00` releases the decks (idle); `60 02` / `60 04` are read; STOP follows. `23 00` during a roll (ALL STOP)
    aborts the sequence.
+
+AUTO REC runs the list with a protocol of its own, whatever the INIT settings. One pass does as many consecutive edits as it
+can, and the deck gets a list of what it has to run in it:
+
+1. The same set-up as above, the recorder's `12` and `11` events for the whole pass.
+2. `40 31` clears the deck's list and `22 20 00` starts the pass. From here the second byte of the servo block is `20` in
+   phases 2, 3 and 4 (`02 20 08`, `02 20 10`, `03 20`, `04 20`). In phase 2 that is how AUTOX tells a deck of this pass: one
+   that reports `00` there is dropped, and the pass ends before its first edit.
+3. `40 30 <flags> <speed> <rec in> <rec out> <rec out + post-roll> <this deck's in> ..` for each of the deck's edits. The first
+   one cues it; the next can come while it cues or rolls, and the deck cues to them by itself in the gaps. The recorder gets
+   one for the whole pass. `40 32` (jump segments, for consecutive edits of one player in one pass) comes only to decks with
+   bit 3 of byte 22 of their device information (`71 10`); the virtual decks do without.
+4. `60 03`, then `40 00` to every deck as soon as the first ones are parked: a player of a later edit may still be cueing and
+   has to keep count of the timeline.
+5. `23 01` follows within the second and here means "end when the list is done", each deck after its own last post-roll.
+6. `23 10 <flags> <recorder frame>` ends the pass early, before the edit at that frame, with `40 31` for the decks and
+   `41 00` / `41 01` `.. .. 06 <frame>` for the switcher and the mixer (drop the events from there on).
+
+The crosspoints of an edit that joins a pass are sent on its in point; those of the first one come a frame ahead.
 
 The editor's timing comes from the SPF reference interrupt (vector 0x5B): it must arrive once per frame
 (29.97 Hz), not once per field. With a per-field interrupt the editor's clock runs twice as fast and every
@@ -167,8 +193,8 @@ Switcher commands (data after the `type len` header):
 |---|---|
 | `21 40 00 02 00 FF xx` | Live crosspoint: put source `xx` on program now (source keys with MONITOR SELECT = PGM; `FF` = none) |
 | `41 00 00 02 07` | Clear the event list of the next preview / edit |
-| `41 40 FL 02 <frame:4> t FF A FF B FF` | Crosspoint event at timeline frame: `t` 0 = cut to `A`; 4 = mix, 8 = wipe, `A` on program, `B` on preset |
-| `41 50 FL 02 <frame:4> 04 <rate:2>` | Start the transition at timeline frame, rate in fields |
+| `41 40 FL 02 <frame:4> t k A f B FF` | Crosspoint event at timeline frame: `t` 0 = cut to `A`; 4 = mix, 8 = wipe, `A` on program, `B` on preset. `k` and `f` are `FF` without a key (see Key edits) |
+| `41 50 FL 02 <frame:4> w <rate:2>` | Start the transition at timeline frame, rate in fields. `w`: 04 the background, 02 the key, 01 the whole picture |
 | `41 60 FL 02 <frame:4> hi lo FF FF` | Wipe pattern |
 | `40 00 <frame:4>` | Start the timeline at this frame (the same start the VTRs get) |
 | `24 10 00 03 00 01 00 01` / `24 18 ...` | At the roll / at the end of the preview or edit |
@@ -179,25 +205,114 @@ emulator sets them to 8, 9 and 10 at boot while they are unassigned. They are ke
 records (video EFF, video MON, audio EFF, audio MON, -) for P1-P12, AX1, AX2, BLK and EFF, AX1's at 0x00806156,
 with `FF` = unassigned and no checksum. A DISS from
 P1 to R at the in point gives `41 40` (cut to 2) and `41 40` with `t` = 4, `A` = 2, `B` = 1 plus `41 50` with the
-rate, all at the in-point frame. SWMEM's SET EFF only stores a switcher memory number in the edit; the recall
-message for it has not been seen yet.
+rate, all at the in-point frame. Events stored with SWMEM go another way, see below.
 
-#### SWMEM and the switcher library
+#### Key edits
 
-SWMEM (SHIFT + MOD EVENT) does not depend on what the switcher answers. The editor drives each switcher model
-through a "switcher dialogue" library at `0xC4000000` (data at `0xD4000000`), and the disks only carry SWDLG2,
-a stub whose descriptor is all zero, so SWMEM answers UNSUPPORTED FUNCTION. The manual's switcher list (GVG
-100/200/300/1680, Kadenza, A84, HDS-1000, Sony BVS-3000 series) names libraries that are not on the disks. The
-emulator fills the descriptor in after boot for a Sony BVS-3000-style switcher: bank ME1, E-FILE registers 0-99,
-F1-F8 labels on (`hle_switcher_profile()` in `src/machine.cpp` lists the fields). It also sets the SWER LOCAL
-modes PREVIEW MODE = PGM and MONITOR SELECT = PGM (RAM only; this edition's SETUP has no switcher group), without
-which the editor sends the switcher nothing. `--no-swmem` leaves the stub alone.
+With a key, `f` is the crosspoint of its fill and `A` the background. Bit 0x40 of `k` says that what the transition moves is on before
+it. `t` is 04 for a key that mixes, 08 for one that wipes; bit 0 (05) is a fade of the whole picture, with `B` = black. From
+R as background and AX1 as foreground, at one second:
+
+| Editor | `41 40`: `t k A f B` | `41 50`: `w rate` |
+|---|---|---|
+| CUT IN | `04 78 01 08 FF` | none |
+| MIX IN (F2) | `04 38 01 08 FF` | `02 00 3C` at the in point |
+| MIX OUT | `04 78 01 08 FF` | `02 00 3C` |
+| WIPE IN | `08 38 01 08 FF` | `02 00 3C`, with a `41 60` pattern |
+| FADE IN (F4) | `05 38 01 08 0A` | `01 00 3C` at the in point |
+| FADE OUT | `05 78 01 08 0A` | `01 00 3C`, to end at the out point |
+
+CUT OUT is a plain cut to the background. A plain cut or a live crosspoint takes the key off and the picture up again.
+
+#### SWMEM and MXMEM: dialogue libraries and learned events
+
+The editor gets the SWMEM and MXMEM menus from a "dialogue" library per device: SWDLG2.OBJ (text at 0xC4000000, data at
+0xD4000000) and MXDLG2.OBJ (0xC2000000 / 0xD2000000) on system disk 2. Sony's disk carries empty ones, which answer
+UNSUPPORTED FUNCTION; an option disk per switcher or mixer family overwrote them (the VSP-8000 mixer's is in
+`ref/SS01CS_1.ZIP`, the switcher ones are not found). `tools/mkdlg.py` writes our own, for what the virtual devices
+can do, and `tools/unpack_ref.sh` puts them on `work/sys2.img`:
+
+| Menu | Bank | Entry |
+|---|---|---|
+| SWMEM | M/E | CUT or FADE takes the preset bus; SOURCE # puts a crosspoint there |
+| SWMEM | KEY | CUT or FADE turns the key on, the next one off; SOURCE # is its fill (AX1 until one is set) |
+| MXMEM | (one) | CH-1 to CH-4 or ALL CH go to the preset source at the rate (0 = cut); SOURCE # sets it, 10 is silence |
+
+The preset buses hold the recorder (1) at the start of every preview or edit, unless the edit is a dissolve or a wipe.
+
+Library entry points, as pointers in the text header (C arguments on the stack, result in D7): +4E descriptor, +52 string
+table, +5A show(payload, text), +66 trim limits, +6E recall(record, payload) for a register, +7A trans(lib, record, payload)
+for a transition, +8A called when SET EFF has picked a bank. `tools/mkdlg.py` names the descriptor fields it uses.
+
+The events are only sent when all of these hold:
+
+* the device's type word says it can learn: bit 0x40 for a switcher (`1041`), 0x800 with 0x600 for a mixer (`1A00`);
+* LRN MODE is on and the banks are active: 0xD0079CAF bit 0 and 0xD0079CAE (switcher), 0xD0079CF0 bit 0 and 0xD0079CEF (mixer).
+  They are reset at every boot; `hle_control_modes()` in `src/machine.cpp` sets them (`--no-swmem` does not);
+* the start-up questions are answered (`LearnPort` in `src/devices/idc_peers.cpp`), or the editor repeats them for ever.
+
+Commands, with the mixer's `sub` one higher (`49 11`, `2C 11`, `6C 81` ...):
+
+| Command | Meaning |
+|---|---|
+| `63 40 <bank bit:2>`, `63 44 ...`, `63 00 07 11` | What each bank can do; all zero is accepted |
+| `6C 80 00 83` | Status. Word at +6: 0F00 = busy. Word at +12: 00 idle, 20 events set up, 40 running. Word at +14: last effect learned on the device's panel, FFFF = none (0 makes the editor ask for effect 0 for ever) |
+| `2F 00 00 10 <banks:2>` / `2F 00 00 00 ...` | SWMEM opened / left |
+| `2E 00 <banks:2> ...` | Read your setting (STOR ED). Status must go busy (0800) and back |
+| `69 20 ...` / `6E 20 ...` / `69 10 ...` | Fetch learned effects; answered as empty |
+| `2C 20 00 00 <event>` | The event just entered, sent once at STOR ED |
+| `49 10 <part> <60 bytes>` | The events of the next preview or edit, in parts |
+| `2C 00 00 00 <banks:2> 00 00` | Set them up; busy, then state 20 |
+| `2C 10 <in:4> <out:4>` | Run them from this frame; state 40, idle after the out point |
+| `2C 1E`, `2C 1F` | Stop, clear |
+
+The list: `[length:2][count:2][0:4]`, then per event `[length:2][1 transition, 2 register][bank][fields after the in point:4]`,
+the rate in fields (2) or the register, and the library's payload, ours being `[3][1 transition, 2 source][bank][value]`.
+
+### Audio mixer
+
+Bits `0600` of the IDC type word make a device an audio mixer. A pure one (`1200`, or `1A00` with MXMEM events) on the port assigned to MIXER1 shows
+RDY. It is sent crosspoints only with PVW MODE and MON SEL set (MIXER LOCAL > CTRL MODE; 0xD0079CEC = 3 and 0xD0079CED = 1
+are LINE); until then every channel gets `FF`. The four channels A1-A4 are the record tracks.
+
+| Command | Meaning |
+|---|---|
+| `21 41 FL 01 a1 a2 a3 a4 [84 21]` | Live crosspoints, one per channel (`FE` or `E0` = leave, `FF` = none), and the routing word |
+| `41 41 FL 02 <frame:4> a1 a2 a3 a4 84 21` | Timed crosspoints, program bus |
+| `41 43 FL 02 <frame:4> a1 a2 a3 a4 84 21` | Timed crosspoints, preset bus |
+| `41 51 FL 02 <frame:4> 03 <rate:2> FF FF 00 00` | Crossfade from program to preset, rate in fields |
+| `21 49` / `41 49` with `F2 F2 F2 F2` (or `F0`) | Not known (per channel); acknowledged only |
+| `41 01 00 03 07` | Clear the event list, before and after each preview or edit and after ALL STOP |
+| `40 00`, `24 10` / `24 18` | As on the switcher |
+
+A timed cut can come while other channels crossfade: an edit on V, A1 and A2 can send `E0 E0 01 01` at the in point, which puts
+A3 and A4 on the recorder and must leave the crossfade on A1 and A2 alone.
+
+The routing word has one hex digit per channel, A1 first, with the source tracks it takes: 8 = track 1 ... 1 = track 4, so
+`8421` is straight. This edition of the software never sends another one (AUD ASIGN answers UNSUPPORTED FUNCTION).
+
+Timed crosspoints, on the mixer and the switcher alike, carry the frame before the edit point and act at the edit point; the
+transition events carry the edit point itself. Split edits show it: the recorder's own event for the video coming in is at
+the in point, the switcher's cut one frame earlier. In a preview the crosspoints carry the edit point too, the same frame as
+their transition, and have to act before it.
+
+The recorder's timed event `41 01 <frame:4> 10 <tracks> 00` enables tracks: `40` + `10` for V and `01` `02` `04` `08` for A1-A4.
+One comes well before record-on; a split edit has a second one where the late tracks join.
+
+Assignments are in the battery SRAM: the device on port A is at 0x00806088, then every 5 bytes (`01` VTR, `14` switcher, `11`
+MIXER1, `30` MIXER2, `FF` none). The source records with the crosspoints are interleaved with them, R's at 0x00806089.
+At boot the emulator assigns its mixer's port to MIXER1 and gives R and P1-P3 the audio crosspoints 1-4 where nothing is
+set, and sets both control modes to LINE (`hle_mixer_defaults()` in `src/machine.cpp`).
+
+Faders, mutes and a patch for each deck are the virtual mixer's own, set with `POST /devices/F`: `fader 1 -6` (dB, -90 =
+off), `mute 3 1`, `patch C 8811` (routing word). The as-run log has every change made during a
+recording.
 
 ## Emulator
 
 `src/devices/rs422.cpp` implements the board (window, one-shot and periodic slots, vectors);
 `src/devices/idc_peers.cpp` holds the IDC behaviour and the virtual devices. By default the emulator fits
-VTRs on ports A-D and a switcher on port E (`--device P=KIND[:TYPE]`, `--no-devices`). After the first
+VTRs on ports A-D, a switcher on port E and an audio mixer on port F (`--device P=KIND[:TYPE]`, `--no-devices`). After the first
 boot with devices, assign them once: INIT, F3 (ASSIGN), F7, F4 (DFLT ALL), YES. This gives R = A,
 P1-P3 = B-D and is kept in SRAM.
 

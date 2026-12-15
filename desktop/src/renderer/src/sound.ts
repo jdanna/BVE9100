@@ -1,0 +1,184 @@
+import { TONE_HZ, TONE_PEAK } from '@shared/bars'
+import { BARS_CROSSPOINT, CHANNELS, CROSSPOINT_PORTS, dbToGain, mixerProgress, stereoSide, STRAIGHT, trackGain } from '@shared/mix'
+import type { AudioBus, Mixer, MixerSettings } from '@shared/types'
+
+const SMOOTH = 0.008 // seconds; changes glide this fast instead of clicking
+const TONE = 'AX2'
+/** What the mixer's crosspoints have on them */
+const INPUTS = { ...CROSSPOINT_PORTS, [BARS_CROSSPOINT]: TONE }
+const NOTHING: AudioBus = { src: [0, 0, 0, 0], route: STRAIGHT }
+
+interface Input {
+  source: AudioNode
+  splitter: ChannelSplitterNode
+  /** [channel][track] */
+  gains: GainNode[][]
+}
+
+/** The audio mixer: deck tracks > patch and crosspoints > faders A1-A4 > loudspeakers, which have A1 and A2 or A3 and A4, or the same tracks of the record tape. */
+class Sound {
+  private ctx = new AudioContext({ latencyHint: 'interactive' })
+  private inputs = new Map<string, Input>()
+  private faders: GainNode[] = []
+  private monitor: GainNode
+  private sides: GainNode[]
+  /** by channel or tape track: on the loudspeakers, or not while the other pair is */
+  private pairs: { program: GainNode[]; tape: GainNode[] }
+  private listening: { program: GainNode[]; tape: GainNode[] }
+  private taps: AnalyserNode[] = [] // A1-A4 after the faders, then left and right
+  private tone: GainNode
+  private set = new WeakMap<AudioParam, number>()
+  private samples = new Float32Array(2048)
+
+  constructor() {
+    const { ctx } = this
+    const left = ctx.createGain()
+    const right = ctx.createGain()
+    const stereo = ctx.createChannelMerger(2)
+    left.connect(stereo, 0, 0)
+    right.connect(stereo, 0, 1)
+    this.monitor = ctx.createGain()
+    stereo.connect(this.monitor).connect(ctx.destination)
+    this.sides = [left, right]
+    const choice = (): GainNode[] => this.sides.map((side) => {
+      const on = ctx.createGain()
+      on.connect(side)
+      return on
+    })
+    this.listening = { program: choice(), tape: choice() }
+    this.listen('program')
+    const pair = (to: GainNode[]): GainNode[] => Array.from({ length: CHANNELS }, (_, channel) => {
+      const on = ctx.createGain()
+      on.connect(to[stereoSide(channel)])
+      return on
+    })
+    this.pairs = { program: pair(this.listening.program), tape: pair(this.listening.tape) }
+    for (let channel = 0; channel < CHANNELS; channel++) {
+      const fader = ctx.createGain()
+      fader.connect(this.pairs.program[channel])
+      this.faders.push(fader)
+    }
+    for (const node of [...this.faders, left, right]) {
+      const tap = ctx.createAnalyser()
+      tap.fftSize = this.samples.length
+      node.connect(tap)
+      this.taps.push(tap)
+    }
+    const oscillator = new OscillatorNode(ctx, { frequency: TONE_HZ })
+    this.tone = ctx.createGain()
+    this.tone.gain.value = TONE_PEAK
+    oscillator.connect(this.tone)
+    oscillator.start()
+    const everyTrack = ctx.createChannelMerger(CHANNELS)
+    for (let track = 0; track < CHANNELS; track++) this.tone.connect(everyTrack, 0, track)
+    this.input(TONE, everyTrack)
+    // browsers hold sound back until the page is used
+    document.addEventListener('click', () => void (ctx.state === 'suspended' && ctx.resume()))
+  }
+
+  /** A deck's player; its sound is then heard only through the mixer */
+  attach(port: string, element: HTMLMediaElement): () => void {
+    return this.input(port, this.ctx.createMediaElementSource(element))
+  }
+
+  /** What the loudspeakers have: the mixer's output, or the record tape's own four tracks */
+  listen(to: 'program' | 'tape'): void {
+    for (const side of this.listening.program) this.glide(side.gain, to === 'program' ? 1 : 0)
+    for (const side of this.listening.tape) this.glide(side.gain, to === 'tape' ? 1 : 0)
+  }
+
+  /** The four tracks of the record tape, on the recorder's input of the mixer */
+  tapeTracks(): AudioNode {
+    const { ctx } = this
+    const tracks = ctx.createChannelMerger(CHANNELS)
+    this.input('A', tracks)
+    const splitter = ctx.createChannelSplitter(CHANNELS)
+    tracks.connect(splitter)
+    for (let track = 0; track < CHANNELS; track++) splitter.connect(this.pairs.tape[track], track)
+    return tracks
+  }
+
+  /** The tone where the record tape has it. Returns its gains, by tape track */
+  toneOnTape(tracks: AudioNode): GainNode[] {
+    return Array.from({ length: CHANNELS }, (_, channel) => {
+      const gain = this.ctx.createGain()
+      gain.gain.value = 0
+      this.tone.connect(gain).connect(tracks, 0, channel)
+      return gain
+    })
+  }
+
+  /** A player of the record tape. Returns its gains: [tape track][track of the file] */
+  voice(element: HTMLMediaElement, tracks: AudioNode): GainNode[][] {
+    const { ctx } = this
+    const splitter = ctx.createChannelSplitter(CHANNELS)
+    ctx.createMediaElementSource(element).connect(splitter)
+    return Array.from({ length: CHANNELS }, (_, channel) =>
+      Array.from({ length: CHANNELS }, (_, track) => {
+        const gain = ctx.createGain()
+        gain.gain.value = 0
+        splitter.connect(gain, track)
+        gain.connect(tracks, 0, channel)
+        return gain
+      })
+    )
+  }
+
+  private input(port: string, source: AudioNode): () => void {
+    const { ctx } = this
+    const splitter = ctx.createChannelSplitter(CHANNELS)
+    source.connect(splitter)
+    const gains = this.faders.map((fader) =>
+      Array.from({ length: CHANNELS }, (_, track) => {
+        const gain = ctx.createGain()
+        gain.gain.value = 0
+        splitter.connect(gain, track)
+        gain.connect(fader)
+        return gain
+      })
+    )
+    const input = { source, splitter, gains }
+    this.inputs.set(port, input)
+    return () => {
+      source.disconnect()
+      splitter.disconnect()
+      gains.flat().forEach((gain) => gain.disconnect())
+      if (this.inputs.get(port) === input) this.inputs.delete(port)
+    }
+  }
+
+  update(mixer: Mixer | undefined, settings: MixerSettings): void {
+    const from = mixer?.pgm ?? NOTHING
+    const to = mixer?.to ?? NOTHING
+    const progress = mixer ? mixerProgress(mixer) : 0
+    for (const [crosspoint, port] of Object.entries(INPUTS)) {
+      const patch = settings.patch[port] ?? STRAIGHT
+      this.inputs.get(port)?.gains.forEach((tracks, channel) =>
+        tracks.forEach((gain, track) => this.glide(gain.gain, trackGain(from, to, progress, Number(crosspoint), patch, channel, track)))
+      )
+    }
+    for (let channel = 0; channel < CHANNELS; channel++) {
+      this.glide(this.faders[channel].gain, settings.mute[channel] ? 0 : dbToGain(settings.fader[channel]))
+    }
+    for (const pair of Object.values(this.pairs)) pair.forEach((on, channel) => this.glide(on.gain, (channel < 2) === (settings.pair === '1/2') ? 1 : 0))
+    this.glide(this.monitor.gain, settings.monitor ** 2)
+  }
+
+  /** Peaks of A1-A4, left and right over the last 43 ms, 1 = full scale */
+  peaks(): number[] {
+    return this.taps.map((tap) => {
+      tap.getFloatTimeDomainData(this.samples)
+      let peak = 0
+      for (const sample of this.samples) peak = Math.max(peak, Math.abs(sample))
+      return peak
+    })
+  }
+
+  glide(param: AudioParam, value: number): void {
+    if (this.set.get(param) === value) return
+    this.set.set(param, value)
+    param.setTargetAtTime(value, this.ctx.currentTime, SMOOTH)
+  }
+}
+
+export const sound = new Sound()

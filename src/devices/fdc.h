@@ -19,7 +19,8 @@ public:
     bool load_image(int drive, const std::string& path, bool readonly);
     void save_images();
     // external latches
-    void select_drive(int d) { sel_ = d & 1; }
+    // `external`: the 8" drives E: / F: (BKE-9510), which are not fitted and so answer "not ready"
+    void select_drive(int d, bool external) { sel_ = d & 1; external_ = external; }
     void select_side(int s) { side_ = s & 1; }
     void set_density(bool hd) { hd_ = hd; }
     bool write_protected() const { return drives_[sel_].present && drives_[sel_].wp; }
@@ -36,7 +37,8 @@ private:
     uint8_t* sector_ptr(Drive& d, int track, int side, int sector);
     Dmac* dma_;
     Drive drives_[2];
-    int sel_ = 0, side_ = 0; bool hd_ = true;
+    int sel_ = 0, side_ = 0; bool hd_ = true, external_ = false;
+    bool ready() const { return !external_ && drives_[sel_].present; }
     uint8_t status_ = 0, track_ = 0, sector_ = 1, data_ = 0, cmd_ = 0;
     bool busy_ = false, irq_ = false, type1_ = true;
     int64_t timer_ = 0;   // cycles until the pending command completes

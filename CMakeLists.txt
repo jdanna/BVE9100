@@ -52,6 +52,7 @@ add_executable(bve9100
   ${BVE_MAIN}
   src/bus.cpp
   src/machine.cpp
+  src/edit_log.cpp
   src/loader.cpp
   src/tty_frontend.cpp
   src/httpd.cpp
@@ -73,6 +74,15 @@ add_executable(bve9100
   src/devices/eeprom.cpp)
 target_include_directories(bve9100 PRIVATE src)
 target_link_libraries(bve9100 PRIVATE musashi)
+if(WIN32)
+  # MinGW; one file that needs nothing installed
+  enable_language(RC)
+  target_sources(bve9100 PRIVATE src/windows/bve9100.rc)
+  target_link_libraries(bve9100 PRIVATE ws2_32 winmm -static)
+elseif(NOT EMSCRIPTEN)
+  find_package(Threads REQUIRED)
+  target_link_libraries(bve9100 PRIVATE Threads::Threads)
+endif()
 target_compile_options(bve9100 PRIVATE -Wall -Wextra -Wno-unused-parameter)
 if(EMSCRIPTEN)
   target_link_options(bve9100 PRIVATE

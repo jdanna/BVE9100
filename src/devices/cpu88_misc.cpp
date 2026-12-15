@@ -14,7 +14,7 @@ uint8_t Cpu88Misc::read8(uint32_t off) {
 void Cpu88Misc::write8(uint32_t off, uint8_t v) {
     switch (off) {
     case 0x0000: case 0x0001: LOGD("CPU88: reset strobe +%x = %02x\n", off, v); break;
-    case 0xB000: fdsel_ = v; fdc_->select_drive(v & 1); LOGT("CPU88: FDD select %02x\n", v); break;
+    case 0xB000: fdsel_ = v; fdc_->select_drive(v & 1, v & 0x10); LOGT("CPU88: FDD select %02x\n", v); break;
     case 0xB001: if ((v & 0x10) && !(fdctl_ & 0x10)) dchg_[fdsel_ & 1] = false;   // clear disk-change latch
         fdctl_ = v; fdc_->select_side((v >> 6) & 1); fdc_->set_density(v & 0x02); LOGT("CPU88: FDD ctl %02x\n", v); break;
     case 0xB003: if (v != leds) { leds = v; LOGD("CPU88: LEDs/7seg = %02x\n", v); if (on_leds) on_leds(v); } break;

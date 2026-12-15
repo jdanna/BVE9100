@@ -1,0 +1,68 @@
+/* One monitor of the stack: the recorder's or a player's */
+.monitor { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 3px; padding: 6px var(--space-2); background: var(--color-surface-1); border-bottom: 1px solid var(--color-border); }
+.recorder { composes: monitor; flex: 1.45 1 0; }
+.recording { composes: recorder; box-shadow: inset 0 0 0 2px var(--color-error); }
+.dropping { composes: monitor; background: var(--color-accent-dim); box-shadow: inset 0 0 0 2px var(--color-accent); }
+
+.picture { position: relative; flex: 1; min-height: 0; background: #000; border-radius: var(--radius-sm); overflow: hidden; }
+.picture video, .picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.badge { position: absolute; top: 6px; right: 6px; padding: 1px 7px; border-radius: var(--radius-sm); background: var(--color-error); color: #fff; font-size: var(--font-size-xs); font-weight: 700; letter-spacing: 0.06em; }
+.note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--space-3); font-size: var(--font-size-sm); color: var(--color-text-secondary); pointer-events: none; }
+.problem { composes: note; color: var(--color-warning); }
+
+.line { display: flex; align-items: center; gap: 6px; flex-shrink: 0; min-height: 21px; font-size: var(--font-size-sm); white-space: nowrap; }
+.mode { font-size: var(--font-size-xs); text-transform: uppercase; color: var(--color-text-secondary); }
+.play { composes: mode; color: var(--color-success); }
+.rec { composes: mode; color: var(--color-error); font-weight: 600; }
+.transport { display: flex; border: 1px solid var(--color-border); border-radius: var(--radius-sm); overflow: hidden; }
+.transport button { display: flex; align-items: center; padding: 2px 4px; background: var(--color-surface-2); color: var(--color-text-label); }
+.transport button + button { border-left: 1px solid var(--color-border); }
+.transport button:hover:not(:disabled) { background: var(--color-surface-3); color: var(--color-text-primary); }
+.transport button:disabled { opacity: 0.4; cursor: default; }
+
+/* selected on the editor; the recorder's red border stays while it records */
+.monitor[data-selected='true']:not(.recording) { box-shadow: inset 0 0 0 2px var(--color-success); }
+
+.scrub { position: relative; flex-shrink: 0; height: 12px; background: #0c0c0c; border: 1px solid var(--color-border); border-radius: 3px; cursor: ew-resize; touch-action: none; overflow: hidden; }
+.scrub b { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--color-accent); }
+.held { opacity: 0.5; cursor: default; }
+
+/* V and A1-A4 along the record tape */
+.strip { position: relative; flex-shrink: 0; height: 22px; background: #0c0c0c; border: 1px solid var(--color-border); border-radius: 3px; overflow: hidden; cursor: ew-resize; touch-action: none; }
+.strip i { position: absolute; height: 3px; min-width: 1px; background: #5fa06a; }
+.strip i[data-track='0'] { height: 5px; background: #5b8fd0; }
+.strip b { position: absolute; top: 0; bottom: 0; width: 1px; background: #fff; }
+.lost { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 6px; background: #000a; color: var(--color-warning); font-size: var(--font-size-xs); }
+.choice { display: flex; border: 1px solid var(--color-border); border-radius: var(--radius-sm); overflow: hidden; }
+.choice button { padding: 1px 7px; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+.choice button[aria-pressed='true'] { background: var(--color-surface-3); color: var(--color-text-primary); }
+
+.form { margin: auto; padding: var(--space-4); width: 340px; background: var(--color-surface-2); color: var(--color-text-primary); border: 1px solid var(--color-border); border-radius: 6px; font-size: var(--font-size-sm); }
+.form::backdrop { background: #0009; }
+.form h2 { margin: 0 0 var(--space-3); font-size: var(--font-size-md); }
+.form label { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
+.form input { width: 110px; }
+.form select { width: 190px; }
+.form p { margin: var(--space-3) 0; line-height: 1.45; color: var(--color-text-secondary); }
+.form .warn { color: var(--color-warning); }
+.form footer { display: flex; justify-content: flex-end; gap: var(--space-2); }
+
+.name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+.line .start { width: 84px; flex-shrink: 0; font-size: var(--font-size-xs); padding: 1px 4px; }
+
+.tracks { display: flex; gap: 3px; }
+.track { padding: 0 4px; border-radius: 3px; font-size: var(--font-size-xs); line-height: 16px; color: var(--color-text-muted); background: var(--color-surface-2); }
+.trackOn { composes: track; background: var(--color-error); color: #fff; }
+.last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; font-size: var(--font-size-xs); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+
+.keyOff { padding: 2px 10px; font-size: var(--font-size-xs); color: var(--color-text-label); background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+/* :where, so that a lit button keeps its colour under the mouse */
+.keyOff:where(:hover) { background: var(--color-surface-3); }
+.keyOn { composes: keyOff; background: var(--color-error); border-color: var(--color-error); color: #1a0505; font-weight: 600; }
+
+.bus { width: 26px; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+.crosspoints { flex: 1; display: flex; gap: 2px; }
+.xpt { flex: 1 1 0; padding: 1px 0; font-size: var(--font-size-xs); color: var(--color-text-label); background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: 3px; }
+.xpt:where(:hover) { background: var(--color-surface-3); }
+.onAir { composes: xpt; background: var(--color-error); border-color: var(--color-error); color: #1a0505; font-weight: 600; }
+.preset { composes: xpt; background: var(--color-success); border-color: var(--color-success); color: #05190f; font-weight: 600; }

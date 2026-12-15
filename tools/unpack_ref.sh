@@ -14,6 +14,8 @@ mkdir -p work/disks/sys1 work/disks/sys2
 cp work/zips/SS01WP_3/* work/disks/sys1/ 2>/dev/null || true
 cp work/zips/SS01WP_4/* work/disks/sys2/ 2>/dev/null || true
 echo "unpacked to work/"
+# The SWMEM and MXMEM menus for the emulator's own switcher and mixer, in place of the empty ones on the disk
+python3 tools/mkdlg.py work/disks/sys2
 # Raw (LHA-unpacked) modules for the emulator loader / symbol files, and bootable FAT12 images
 python3 tools/absfile.py --raw work/raw work/disks/sys1/RMS.SYS work/disks/sys1/RMSBDY.SYS work/disks/sys1/STRTUP.SYS >/dev/null
 python3 tools/mkfat12.py work/sys1.img work/disks/sys1 --label BVE9100SYS1 >/dev/null

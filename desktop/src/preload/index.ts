@@ -1,0 +1,58 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { Platform } from '@shared/types'
+
+function listen<T>(channel: string, listener: (value: T) => void): () => void {
+  const handler = (_: unknown, value: T): void => listener(value)
+  ipcRenderer.on(channel, handler)
+  return () => ipcRenderer.off(channel, handler)
+}
+
+const api: Platform = {
+  titleInset: process.platform === 'darwin' ? 68 : 0,
+  editorUrl: (state) => `http://127.0.0.1:${state.port}/?embed`,
+  edits: () => ipcRenderer.invoke('emulator:edits'),
+  loadSettings: () => ipcRenderer.invoke('settings:load'),
+  saveSettings: (settings) => ipcRenderer.send('settings:save', settings),
+  state: () => ipcRenderer.invoke('emulator:state'),
+  start: () => ipcRenderer.invoke('emulator:start'),
+  stop: () => ipcRenderer.invoke('emulator:stop'),
+  device: (port, command) => ipcRenderer.invoke('emulator:device', port, command),
+  key: (code) => ipcRenderer.invoke('emulator:key', code),
+  pickMedia: () => ipcRenderer.invoke('media:pick'),
+  dropMedia: (file) => ipcRenderer.invoke('media:open', webUtils.getPathForFile(file)),
+  openMedia: (key) => ipcRenderer.invoke('media:open', key),
+  makePreview: async (key, progress) => {
+    const off = listen<{ key: string; fraction: number }>('media:progress', (p) => p.key === key && progress(p.fraction))
+    try {
+      return await ipcRenderer.invoke('media:preview', key)
+    } finally {
+      off()
+    }
+  },
+  makeKeyPreview: (key) => ipcRenderer.invoke('media:keyPreview', key),
+  keyStream: 'media://live/key',
+  connectKey: (on) => ipcRenderer.send('key:connect', on),
+  onKeyState: (listener) => listen('key:state', listener),
+  beginKey: (since) => ipcRenderer.send('key:begin', since),
+  endKey: (keep) => ipcRenderer.invoke('key:end', keep),
+  onState: (listener) => listen('state', listener),
+  onLog: (listener) => listen('log', listener),
+  loadTape: () => ipcRenderer.invoke('tape:load'),
+  keepTape: (state) => ipcRenderer.send('tape:keep', state),
+  openProject: () => ipcRenderer.invoke('project:open'),
+  saveProject: (project, file) => ipcRenderer.invoke('project:save', project, file),
+  exportTape: async (tape, options, progress) => {
+    const off = listen('export:progress', progress)
+    try {
+      return await ipcRenderer.invoke('export:run', tape, options)
+    } finally {
+      off()
+    }
+  },
+  cancelExport: () => ipcRenderer.send('export:cancel'),
+  showFile: (file) => ipcRenderer.send('export:show', file),
+  onTapeCommand: (listener) => listen('tape', listener),
+  onToggle: (listener) => listen('toggle', listener),
+  onViewersClosed: (listener) => listen('viewers:closed', listener)
+}
+contextBridge.exposeInMainWorld('bve', api)
