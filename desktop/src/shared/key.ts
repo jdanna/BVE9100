@@ -1,4 +1,4 @@
-import { FRAME_ASPECT, FRAME_HEIGHT, FRAME_WIDTH } from './frame'
+import { FRAME_HEIGHT, FRAME_WIDTH } from './frame'
 import type { KeyCapture, RecordedKey, Tape } from './types'
 
 // The live key: the MAXINE!'s raster, with the key as a fourth byte. The fill is already multiplied by the key, so a
@@ -8,7 +8,6 @@ import type { KeyCapture, RecordedKey, Tape } from './types'
 export const KEY_WIDTH = FRAME_WIDTH
 export const KEY_HEIGHT = FRAME_HEIGHT
 export const KEY_BYTES = KEY_WIDTH * KEY_HEIGHT * 4
-export const KEY_ASPECT = FRAME_ASPECT
 
 /** When the key was put over the program (true) or taken off, by this computer's clock */
 export type KeySwitch = [at: number, on: boolean]
