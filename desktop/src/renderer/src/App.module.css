@@ -61,6 +61,7 @@
 .viewersOut { composes: viewers; height: 100vh; } /* in their own window */
 .viewers header { display: flex; align-items: center; gap: 6px; flex-shrink: 0; height: 34px; padding: 0 6px; background: var(--color-surface-1); border-bottom: 1px solid var(--color-border); }
 .viewers .layouts { margin: 0; }
+.fit { gap: 5px; margin-right: 4px; font-size: var(--font-size-xs); white-space: nowrap; cursor: pointer; }
 .popOut { display: flex; padding: 5px; border-radius: var(--radius-sm); color: var(--color-text-secondary); }
 .popOut:hover { background: var(--color-surface-3); color: var(--color-text-primary); }
 .dock { padding: 3px 10px; border-radius: var(--radius-sm); font-size: var(--font-size-xs); color: var(--color-text-secondary); }

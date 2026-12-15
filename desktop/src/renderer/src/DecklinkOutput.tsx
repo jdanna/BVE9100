@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { FRAMINGS } from '@shared/decklink'
 import type { DecklinkSettings, DecklinkState } from '@shared/types'
 import styles from './App.module.css'
 import form from './Monitor.module.css'
@@ -56,11 +55,6 @@ export default function DecklinkOutput({ state, settings, onChange, onClose }: P
             {choices.map((name) => (
               <option key={name} value={name}>{state.driver !== null && !state.devices.includes(name) ? `${name} (not found)` : name}</option>
             ))}
-          </select>
-        </label>
-        <label>Picture
-          <select value={settings.framing} onChange={(e) => onChange({ ...settings, framing: e.target.value as DecklinkSettings['framing'] })}>
-            {FRAMINGS.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
         {note()}

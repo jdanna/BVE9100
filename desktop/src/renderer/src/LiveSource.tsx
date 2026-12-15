@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react'
+import { FRAME_HEIGHT as HEIGHT, FRAME_WIDTH as WIDTH } from '@shared/frame'
 import { KEY_NOTES, liveKey, useLiveKey } from './liveKey'
 import styles from './Monitor.module.css'
-
-const [WIDTH, HEIGHT] = [640, 360]
 
 /** AX1: the MAXINE!'s fill. The switcher (SwitcherPanel) keys it over the program. */
 export default function LiveSource({ choice, selected, onSelect }: { choice: JSX.Element; selected: boolean; onSelect(): void }): JSX.Element {
@@ -14,7 +13,7 @@ export default function LiveSource({ choice, selected, onSelect }: { choice: JSX
     const loop = (): void => {
       frame = requestAnimationFrame(loop)
       c.fillRect(0, 0, WIDTH, HEIGHT)
-      liveKey.picture.add(c, 1, WIDTH, HEIGHT)
+      liveKey.picture.add(c, 1)
     }
     loop()
     return () => cancelAnimationFrame(frame)

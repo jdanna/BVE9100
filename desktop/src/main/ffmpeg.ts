@@ -1,6 +1,7 @@
 import { execFile } from 'child_process'
 import { existsSync } from 'fs'
 import { basename, delimiter, join } from 'path'
+import { parseSar, type Picture } from '@shared/frame'
 
 const TRACKS = 4
 
@@ -20,24 +21,30 @@ export interface Probe {
   begins: number
   /** channels of each audio stream; undefined = not known */
   audio?: number[]
-  video?: { height: number; matrix: string }
+  video?: Picture & { matrix: string }
 }
 
 export async function probe(path: string): Promise<Probe> {
   try {
     const text = await new Promise<string>((done, fail) =>
-      execFile(findTool('ffprobe'), ['-v', 'error', '-show_entries', 'format=duration,start_time:stream=codec_type,channels,height,color_space:stream_disposition=attached_pic', '-of', 'json', path], (err, out) => (err ? fail(err) : done(out)))
+      execFile(findTool('ffprobe'), ['-v', 'error', '-show_entries', 'format=duration,start_time:stream=codec_type,channels,width,height,sample_aspect_ratio,field_order,color_space:stream_disposition=attached_pic', '-of', 'json', path], (err, out) => (err ? fail(err) : done(out)))
     )
     const { format, streams = [] } = JSON.parse(text) as {
       format?: { duration?: string; start_time?: string }
-      streams?: { codec_type: string; channels?: number; height?: number; color_space?: string; disposition?: { attached_pic?: number } }[]
+      streams?: { codec_type: string; channels?: number; width?: number; height?: number; sample_aspect_ratio?: string; field_order?: string; color_space?: string; disposition?: { attached_pic?: number } }[]
     }
     const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)
     return {
       seconds: Number(format?.duration) || 0,
       begins: Number(format?.start_time) || 0,
       audio: streams.filter((s) => s.codec_type === 'audio').map((s) => s.channels ?? 1),
-      video: video && { height: video.height ?? 0, matrix: video.color_space ?? 'unknown' }
+      video: video && {
+        width: video.width ?? 0,
+        height: video.height ?? 0,
+        sar: parseSar(video.sample_aspect_ratio),
+        interlaced: ['tt', 'bb', 'tb', 'bt'].includes(video.field_order ?? ''),
+        matrix: video.color_space ?? 'unknown'
+      }
     }
   } catch {
     return { seconds: 0, begins: 0 }

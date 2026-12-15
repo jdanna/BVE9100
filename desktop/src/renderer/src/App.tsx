@@ -36,7 +36,7 @@ function statusText(state: EmulatorState): string {
 /** How wide the viewers, switcher and mixer are: what the display and keyboard leave when they fill the window's height,
  *  or more where the viewers would leave more of the height empty than those do. cqw, cqh: the workspace's size. */
 function sideWidth(display: boolean, keyboard: number, viewers: boolean): string {
-  const wanted = '(100cqh - 745px) * 1.78' // two rows of 16:9 viewers over the panels
+  const wanted = '(100cqh - 745px) * 1.35' // two rows of 4:3 viewers over the panels
   if (!display) return `clamp(500px, ${wanted}, 50cqw)`
   const left = `100cqw - (100cqh - 34px) / ${(DISPLAY_SHAPE + keyboard).toFixed(3)}`
   return viewers ? `max(500px, ${left}, ((${left}) * 2 + ${wanted}) / 3)` : `max(500px, ${left})`
@@ -133,11 +133,10 @@ export default function App(): JSX.Element | null {
     const out = api.decklink
     void out.refresh().then(() => out.play(decklinkDevice))
   }, [decklinkDevice])
-  const framing = settings?.decklink.framing
   useEffect(() => {
-    if (decklink.active && framing) decklinkFeed.start(framing)
+    if (decklink.active) decklinkFeed.start()
     else decklinkFeed.stop()
-  }, [decklink.active, framing])
+  }, [decklink.active])
 
   // The form is the recorder's, so that has to show
   const blackTape = (): void => {
@@ -222,6 +221,9 @@ export default function App(): JSX.Element | null {
   const viewersHere = monitorsOn && !settings.viewers.out
   const panelsOn = sections.switcher || sections.mixer
   const toggle = (name: Section): void => setSettings({ ...settings, sections: { ...sections, [name]: !sections[name] } })
+  // the files on the decks now take the new framing too; recordings keep the one they were made with
+  const centerCut = (on: boolean): void =>
+    setSettings((s) => s && { ...s, centerCut: on, tapes: Object.fromEntries(Object.entries(s.tapes).map(([port, tape]) => [port, { ...tape, fit: on ? 'centercut' : 'letterbox' }])) })
 
   return (
     <div className={styles.app}>
@@ -320,10 +322,15 @@ export default function App(): JSX.Element | null {
         <div className={stageOn ? styles.side : styles.sideAlone} hidden={!panelsOn && !viewersHere}
           style={stageOn ? { flexBasis: sideWidth(sections.display, sections.keyboard ? keyboardShape : 0, viewersHere) } : undefined}>
           <Viewers sections={sections} third={settings.third} viewers={settings.viewers} onChange={(viewers) => setSettings((s) => s && { ...s, viewers })}
-            tools={sections.recorder && <TapeTools state={state} onBlack={blackTape} onExport={() => setAsking(true)} />}
+            tools={<>
+              <label className={`${ui.check} ${styles.fit}`} title="Center cut: 16:9 files fill the 4:3 frame and lose their sides. Off: they are letterboxed. For the files on the decks now and those loaded later; what is on the tape keeps its own.">
+                <input type="checkbox" checked={settings.centerCut} onChange={(e) => centerCut(e.target.checked)} />Center cut
+              </label>
+              {sections.recorder && <TapeTools state={state} onBlack={blackTape} onExport={() => setAsking(true)} />}
+            </>}
             onKey={({ type, key, code, shiftKey, ctrlKey, altKey }) => tellPage({ bveKeyboard: { type, key, code, shiftKey, ctrlKey, altKey } })}>
             {sections.recorder && <Recorder state={state} blacking={blacking} onBlacking={setBlacking} send={(port, command) => attempt(api.device(port, command))} />}
-            <Players state={state} third={settings.third} onThird={(third) => setSettings({ ...settings, third })} tapes={settings.tapes} hidden={!sections.players} send={(port, command) => attempt(api.device(port, command))}
+            <Players state={state} third={settings.third} fit={settings.centerCut ? 'centercut' : 'letterbox'} onThird={(third) => setSettings({ ...settings, third })} tapes={settings.tapes} hidden={!sections.players} send={(port, command) => attempt(api.device(port, command))}
               onTapes={(change) => setSettings((s) => s && { ...s, tapes: change(s.tapes) })} />
           </Viewers>
           {sections.switcher && <SwitcherPanel state={state} send={(port, command) => attempt(api.device(port, command))} />}

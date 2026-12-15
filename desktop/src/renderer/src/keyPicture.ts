@@ -1,13 +1,15 @@
-import { KEY_ASPECT, KEY_HEIGHT, KEY_WIDTH } from '@shared/key'
+import { KEY_HEIGHT, KEY_WIDTH } from '@shared/key'
 
 const canvas = (height = KEY_HEIGHT): CanvasRenderingContext2D => {
   const element = document.createElement('canvas')
   element.width = KEY_WIDTH
   element.height = height
-  return element.getContext('2d', { willReadFrequently: true })!
+  const c = element.getContext('2d', { willReadFrequently: true })!
+  c.imageSmoothingEnabled = false
+  return c
 }
 
-/** A fill and its key, ready to be put over a picture */
+/** A fill and its key, ready to be put over a picture. Its raster is the frame's, so it goes over it 1:1, field for field. */
 export class KeyPicture {
   private fill = canvas()
   private matte = canvas() // black, as opaque as the key
@@ -41,7 +43,7 @@ export class KeyPicture {
   /** From a recorded key's preview copy: the fill above the key */
   fromVideo(video: HTMLVideoElement): void {
     const both = (this.both ??= canvas(KEY_HEIGHT * 2))
-    both.drawImage(video, 0, 0, KEY_WIDTH, KEY_HEIGHT * 2)
+    both.drawImage(video, 0, 0, KEY_WIDTH, KEY_HEIGHT * 2) // 1:1: the copy is 720x972
     this.fill.drawImage(both.canvas, 0, 0)
     const key = both.getImageData(0, KEY_HEIGHT, KEY_WIDTH, KEY_HEIGHT).data
     const black = this.black.data
@@ -49,20 +51,20 @@ export class KeyPicture {
     this.matte.putImageData(this.black, 0, 0)
   }
 
-  /** Lets only 1 - key of what is on `c` through */
-  cut(c: CanvasRenderingContext2D, width: number, height: number, gain = 1): void {
-    this.draw(c, this.matte, 'source-over', gain, width, height)
+  /** Lets only 1 - key of what is on `c` (a canvas of the frame) through */
+  cut(c: CanvasRenderingContext2D, gain = 1): void {
+    this.draw(c, this.matte, 'source-over', gain)
   }
   /** Adds the fill, which is already multiplied by the key */
-  add(c: CanvasRenderingContext2D, gain: number, width: number, height: number): void {
-    this.draw(c, this.fill, 'lighter', gain, width, height)
+  add(c: CanvasRenderingContext2D, gain: number): void {
+    this.draw(c, this.fill, 'lighter', gain)
   }
 
-  private draw(c: CanvasRenderingContext2D, what: CanvasRenderingContext2D, how: GlobalCompositeOperation, gain: number, width: number, height: number): void {
-    const w = height * KEY_ASPECT
+  private draw(c: CanvasRenderingContext2D, what: CanvasRenderingContext2D, how: GlobalCompositeOperation, gain: number): void {
     c.globalCompositeOperation = how
     c.globalAlpha = gain
-    c.drawImage(what.canvas, (width - w) / 2, 0, w, height)
+    c.imageSmoothingEnabled = false
+    c.drawImage(what.canvas, 0, 0)
     c.globalCompositeOperation = 'source-over'
     c.globalAlpha = 1
   }

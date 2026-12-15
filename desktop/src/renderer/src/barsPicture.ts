@@ -1,8 +1,7 @@
 import { BAR_PARTS } from '@shared/bars'
+import { FRAME_HEIGHT as HEIGHT, FRAME_WIDTH as WIDTH } from '@shared/frame'
 
-const [WIDTH, HEIGHT] = [1280, 720]
-
-/** The colour bars on AX2. The step below black of the PLUGE is black here; the export has it. */
+/** The colour bars on AX2, in the frame. The step below black of the PLUGE is black here; the export has it. */
 export const barsPicture = document.createElement('canvas')
 barsPicture.width = WIDTH
 barsPicture.height = HEIGHT

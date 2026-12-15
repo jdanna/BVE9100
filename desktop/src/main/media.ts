@@ -4,12 +4,13 @@ import { createHash, randomUUID } from 'crypto'
 import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'fs'
 import { basename, extname, join } from 'path'
 import { Readable } from 'stream'
+import { isNtsc } from '@shared/frame'
 import type { Media } from '@shared/types'
 import { failure, findTool, probe, trackFilter } from './ffmpeg'
 
 export const MEDIA_EXTENSIONS = ['mov', 'mp4', 'm4v', 'mxf', 'mkv', 'webm', 'avi', 'mpg', 'mpeg', 'ts', 'm2ts', 'dv', 'wav', 'mp3', 'm4a', 'aif', 'aiff']
 const TYPES: Record<string, string> = { '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' }
-const COPY_VERSION = 3 // older copies are not used again
+const COPY_VERSION = 4 // older copies are not used again
 const KEEP_PREVIEWS_MS = 30 * 24 * 3600 * 1000
 
 /** media:// addresses stand for files the user opened; before app ready */
@@ -35,8 +36,9 @@ export class MediaFiles {
 
   async open(path: string): Promise<Media> {
     if (!path || !existsSync(path) || !statSync(path).isFile()) throw new Error(`${basename(path) || 'The file'} is not where it was.`)
-    const { audio } = await probe(path)
-    return { key: path, name: basename(path), url: this.address(path), tracks: audio && sum(audio), copyFirst: !!audio && (audio.length > 1 || audio[0] > 2) }
+    const { audio, video } = await probe(path)
+    const picture = video?.width ? { width: video.width, height: video.height, sar: video.sar, interlaced: video.interlaced } : undefined
+    return { key: path, name: basename(path), url: this.address(path), tracks: audio && sum(audio), copyFirst: !!audio && (audio.length > 1 || audio[0] > 2), picture }
   }
 
   stop(): void {
@@ -70,7 +72,11 @@ export class MediaFiles {
     return new Response(Readable.toWeb(stream) as ReadableStream, { status: range ? 206 : 200, headers })
   }
 
-  /** H.264 at tape speed with a key frame every half second, so it winds and jogs smoothly. Kept between runs. */
+  /**
+   * H.264 at tape speed with a key frame every half second, so it winds and jogs smoothly. Kept between runs. NTSC files and
+   * the MAXINE!'s keys keep their lines as they are, with both fields: they go into the frame 1:1. Other interlaced files
+   * are made whole frames.
+   */
   preview(path: string, progress: (fraction: number) => void, key = false): Promise<string> {
     if (!existsSync(path)) return Promise.reject(new Error(`${basename(path)} is not where it was.`))
     const { size, mtimeMs } = statSync(path)
@@ -85,7 +91,8 @@ export class MediaFiles {
 
   private async convert(path: string, copy: string, progress: (fraction: number) => void, key: boolean): Promise<string> {
     const ffmpeg = findTool('ffmpeg')
-    const { seconds, audio = [] } = await probe(path)
+    const { seconds, audio = [], video } = await probe(path)
+    const picture = video && isNtsc(video) ? `fps=30000/1001,scale=interl=${video.height % 4 ? 0 : 1},format=yuv420p` : 'yadif=deint=interlaced,scale=-2:min(720\\,trunc(ih/2)*2),fps=30000/1001,format=yuv420p'
     const tracks = trackFilter(audio)
     const sound = tracks ? ['-filter_complex', tracks, '-map', '[a]'] : [] // FLAC keeps the tracks apart
     const part = copy.replace(/\.mp4$/, '.part.mp4')
@@ -93,8 +100,8 @@ export class MediaFiles {
     const child = spawn(ffmpeg, [
       '-v', 'error', '-nostdin', '-y', '-i', path,
       ...(key
-        ? ['-filter_complex', '[0:v]format=gbrap,yadif=parity=bff,split[a][b];[b]alphaextract,format=rgb24[k];[a]format=rgb24[f];[f][k]vstack,setsar=1,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v]', '-map', '[v]', '-colorspace', 'bt709']
-        : ['-map', '0:v:0?', ...sound, '-vf', 'yadif=deint=interlaced,scale=-2:min(720\\,trunc(ih/2)*2),fps=30000/1001,format=yuv420p']),
+        ? ['-filter_complex', '[0:v]format=gbrap,split[a][b];[b]alphaextract,format=rgb24[k];[a]format=rgb24[f];[f][k]vstack,setsar=1,scale=interl=1:out_color_matrix=bt709:out_range=tv,format=yuv420p[v]', '-map', '[v]', '-colorspace', 'bt709']
+        : ['-map', '0:v:0?', ...sound, '-vf', picture]),
       '-c:v', ...encoder, '-g', '15', '-bf', '0', '-c:a', 'flac', '-ar', '48000', '-sample_fmt', 's16', '-strict', '-2', '-movflags', '+faststart', '-progress', 'pipe:1', part
     ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     this.children.add(child)

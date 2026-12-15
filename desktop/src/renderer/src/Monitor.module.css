@@ -4,8 +4,10 @@
 .recording { composes: recorder; box-shadow: inset 0 0 0 2px var(--color-error); }
 .dropping { composes: monitor; background: var(--color-accent-dim); box-shadow: inset 0 0 0 2px var(--color-accent); }
 
-.picture { position: relative; flex: 1; min-height: 0; background: #000; border-radius: var(--radius-sm); overflow: hidden; }
-.picture video, .picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.picture { container-type: size; position: relative; flex: 1; min-height: 0; background: #000; border-radius: var(--radius-sm); overflow: hidden; }
+/* the frame, 720x486, at its shape on screen (10:11 pixels, about 4:3), as large as the monitor allows, in its middle */
+.picture canvas { position: absolute; inset: 0; margin: auto; width: min(100cqw, 100cqh * 1.3468); height: min(100cqh, 100cqw / 1.3468); }
+.picture video { display: none; }
 .badge { position: absolute; top: 6px; right: 6px; padding: 1px 7px; border-radius: var(--radius-sm); background: var(--color-error); color: #fff; font-size: var(--font-size-xs); font-weight: 700; letter-spacing: 0.06em; }
 .note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--space-3); font-size: var(--font-size-sm); color: var(--color-text-secondary); pointer-events: none; }
 .problem { composes: note; color: var(--color-warning); }

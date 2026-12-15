@@ -7,21 +7,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DecklinkOut } from '../src/main/decklink'
-import { DECKLINK_FRAME_BYTES, DECKLINK_HEIGHT, DECKLINK_WIDTH, framingRect } from '../src/shared/decklink'
-import { KEY_ASPECT } from '../src/shared/key'
+import { DECKLINK_FRAME_BYTES, DECKLINK_HEIGHT, DECKLINK_WIDTH } from '../src/shared/decklink'
 import type { DecklinkState } from '../src/shared/types'
 
 const UYVY_BYTES = DECKLINK_WIDTH * DECKLINK_HEIGHT * 2
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
-const near = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) < 0.01)
-
-// where the 16:9 picture goes in the 10:11 frame
-const cutWidth = 720 * KEY_ASPECT
-assert.ok(near(framingRect('cut'), [(1280 - cutWidth) / 2, 0, cutWidth, 720, 0, 0, 720, 486]))
-const boxHeight = (486 * KEY_ASPECT * 720) / 1280
-assert.ok(near(framingRect('letterbox'), [0, 0, 1280, 720, 0, (486 - boxHeight) / 2, 720, boxHeight]))
-assert.deepEqual(framingRect('anamorphic'), [0, 0, 1280, 720, 0, 0, 720, 486])
-console.log('decklink, framing: ok')
 
 const given = process.env['BVE_DECKLINK']
 const binary = given ? resolve(given + (process.platform === 'win32' && !given.endsWith('.exe') ? '.exe' : '')) : resolve('../build/bve-decklink')
@@ -49,18 +39,21 @@ else {
     assert.equal(state!.active, null)
     assert.equal(state!.error, driver ? 'No DeckLink called No Such Card' : 'No DeckLink driver')
 
-    // white, then black, then red, as the device would show them
+    // white, then black, then red, then the two fields apart: red on the lines of one, white on the other's, as the device
+    // would show them
     await out.play('dump')
     assert.equal(state!.active, 'dump')
-    const picture = (r: number, g: number, b: number) => {
+    const picture = (r: number, g: number, b: number, odd = [r, g, b]) => {
       const rgba = new Uint8ClampedArray(DECKLINK_FRAME_BYTES)
-      for (let i = 0; i < rgba.length; i += 4) rgba.set([r, g, b, 255], i)
+      for (let i = 0; i < rgba.length; i += 4) rgba.set([...(Math.floor(i / 4 / DECKLINK_WIDTH) % 2 ? odd : [r, g, b]), 255], i)
       return rgba
     }
     for (const rgb of [[255, 255, 255], [0, 0, 0], [255, 0, 0]] as const) {
       out.frame(picture(...rgb))
       await sleep(200)
     }
+    out.frame(picture(255, 0, 0, [255, 255, 255]))
+    await sleep(200)
     await sleep(200)
     await out.play('')
     assert.equal(state!.active, null)
@@ -72,9 +65,13 @@ else {
     const frames = Array.from({ length: bytes.length / UYVY_BYTES }, (_, i) => [...bytes.subarray(i * UYVY_BYTES, i * UYVY_BYTES + 4)].join(','))
     // Rec. 601, studio range, by MAXINE!'s integer formula; each frame is one colour all over. Black may come first.
     const runs = frames.filter((f, i) => f !== frames[i - 1])
-    assert.deepEqual(runs[0] === '128,16,128,16' ? runs.slice(1) : runs, ['128,235,128,235', '128,16,128,16', '90,82,240,82'])
+    assert.deepEqual(runs[0] === '128,16,128,16' ? runs.slice(1) : runs, ['128,235,128,235', '128,16,128,16', '90,82,240,82']) // by their first pixels
+    // line for line: lines 0, 2, 4 ... red, 1, 3, 5 ... white
     const last = bytes.subarray(bytes.length - UYVY_BYTES)
-    for (let i = 0; i < last.length; i += 4) if (last[i] !== 90 || last[i + 1] !== 82 || last[i + 2] !== 240 || last[i + 3] !== 82) throw new Error(`frame byte ${i}: ${[...last.subarray(i, i + 4)]}`)
+    for (let i = 0; i < last.length; i += 4) {
+      const want = Math.floor(i / (DECKLINK_WIDTH * 2)) % 2 ? [128, 235, 128, 235] : [90, 82, 240, 82]
+      if (want.some((v, k) => last[i + k] !== v)) throw new Error(`frame byte ${i}, line ${Math.floor(i / (DECKLINK_WIDTH * 2))}: ${[...last.subarray(i, i + 4)]}`)
+    }
     console.log(`decklink, dump device: ok (${frames.length} frames; driver ${driver ? 'installed' : 'not installed'})`)
 
     // wrong data ends it

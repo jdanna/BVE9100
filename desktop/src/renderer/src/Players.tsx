@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { FRAME_HEIGHT, FRAME_WIDTH, type Fit } from '@shared/frame'
 import { FPS, fromTimecode, toTimecode } from '@shared/timecode'
 import type { Deck, EmulatorState, Media, Settings, Tape, Viewer } from '@shared/types'
 import { Follower, frameNow } from './follow'
+import { drawVideo, openMedia } from './frameCanvas'
 import LiveSource from './LiveSource'
 import { platform } from './platform'
-import { reels } from './reels'
+import { reels, type Reel } from './reels'
 import Scrub from './Scrub'
 import { isSelected, select, type Source } from './select'
 import { sound } from './sound'
@@ -21,12 +23,14 @@ interface Props {
   tapes: Record<string, Tape>
   hidden: boolean
   third: Settings['third']
+  /** for files loaded from now on */
+  fit: Fit
   onThird(show: Settings['third']): void
   onTapes(change: (tapes: Record<string, Tape>) => Record<string, Tape>): void
   send(port: string, command: string): void
 }
 
-export default function Players({ state, tapes, hidden, third, onThird, onTapes, send }: Props): JSX.Element {
+export default function Players({ state, tapes, hidden, third, fit, onThird, onTapes, send }: Props): JSX.Element {
   // P3 goes on playing while its monitor shows AX1
   const choice = (
     <span className={styles.choice} role="group" aria-label="Third monitor">
@@ -38,7 +42,7 @@ export default function Players({ state, tapes, hidden, third, onThird, onTapes,
   return (
     <div style={{ display: hidden ? 'none' : 'contents' }} role="group" aria-label="Players">
       {PLAYERS.map(([port, role]) => (
-        <Player key={port} choice={role === 'P3' ? choice : undefined} hidden={role === 'P3' && third === 'AX1'} role={role} port={port} state={state} tape={tapes[port]} send={(command) => send(port, command)}
+        <Player key={port} fit={fit} choice={role === 'P3' ? choice : undefined} hidden={role === 'P3' && third === 'AX1'} role={role} port={port} state={state} tape={tapes[port]} send={(command) => send(port, command)}
           onTape={(tape) =>
             onTapes((all) => {
               const { [port]: _, ...others } = all
@@ -55,6 +59,7 @@ interface PlayerProps {
   /** in place of the name: switches this monitor to another source */
   choice?: JSX.Element
   hidden: boolean
+  fit: Fit
   role: Viewer & Source
   port: string
   state: EmulatorState
@@ -63,9 +68,11 @@ interface PlayerProps {
   send(command: string): void
 }
 
-function Player({ choice, hidden, role, port, state, tape, onTape, send }: PlayerProps): JSX.Element {
+function Player({ choice, hidden, fit, role, port, state, tape, onTape, send }: PlayerProps): JSX.Element {
   const deck = state.devices.find((d): d is Deck => d.kind === 'vtr' && d.port === port)
   const video = useRef<HTMLVideoElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const reel = useRef<Reel | null>(null)
   const [url, setUrl] = useState('')
   const [copy, setCopy] = useState('') // address of the preview copy, when one is used
   const [soundOnly, setSoundOnly] = useState(false)
@@ -92,7 +99,7 @@ function Player({ choice, hidden, role, port, state, tape, onTape, send }: Playe
     setLength(0)
     if (!key) return
     let current = true
-    platform.openMedia(key).then((media) => {
+    openMedia(key).then((media) => {
       if (!current) return
       setUrl(media.url)
       const { tape, onTape } = latest.current
@@ -141,9 +148,18 @@ function Player({ choice, hidden, role, port, state, tape, onTape, send }: Playe
 
   useEffect(() => {
     const element = video.current
+    const c = canvas.current!.getContext('2d', { alpha: false })!
+    c.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
     if (!element || !url) return
     const follower = new Follower(element)
     let frame = 0
+    // the monitor shows the frame as the recorder gets it: the file where conform() puts it
+    const show = (): void => {
+      c.fillStyle = '#000'
+      c.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
+      const { key, fit } = reel.current ?? {}
+      if (key && fit && element.readyState >= 2 && element.videoWidth && element.style.visibility !== 'hidden') drawVideo(c, element, key, fit)
+    }
     const loop = (): void => {
       frame = requestAnimationFrame(loop)
       const { deck, at, live, start } = now.current
@@ -151,10 +167,11 @@ function Player({ choice, hidden, role, port, state, tape, onTape, send }: Playe
         if (!element.paused) element.pause()
         follower.follow(0, 0)
         element.style.visibility = 'visible'
-        return
+      } else {
+        const position = frameNow({ frame: deck.frame, speed: deck.speed, at })
+        element.style.visibility = follower.follow(position - start, deck.speed) ? 'visible' : 'hidden'
       }
-      const position = frameNow({ frame: deck.frame, speed: deck.speed, at })
-      element.style.visibility = follower.follow(position - start, deck.speed) ? 'visible' : 'hidden'
+      show()
     }
     loop()
     return () => {
@@ -166,13 +183,19 @@ function Player({ choice, hidden, role, port, state, tape, onTape, send }: Playe
   useEffect(() => {
     const element = video.current
     if (!element) return
-    reels.set(port, element)
+    const mine = (reel.current = { video: element, key: latestKey.current ?? '', fit: latest.current.tape?.fit ?? 'letterbox' })
+    reels.set(port, mine)
     const detach = sound.attach(port, element)
     return () => {
       detach()
-      if (reels.get(port) === element) reels.delete(port)
+      if (reels.get(port) === mine) reels.delete(port)
+      reel.current = null
     }
   }, [!!url])
+  if (reel.current) {
+    reel.current.key = key ?? ''
+    reel.current.fit = tape?.fit ?? 'letterbox'
+  }
 
   // A tape goes on at its beginning. Also after the emulator starts, when its decks are back at 01:00:00:00
   const parked = deck?.mode === 'stop' || deck?.mode === 'still'
@@ -191,7 +214,7 @@ function Player({ choice, hidden, role, port, state, tape, onTape, send }: Playe
   }, [state.ready, key, start, length, offTape, parked])
 
   const load = (media: Media | null): void => {
-    if (media) onTape({ key: media.key, name: media.name, start: FIRST_FRAME, tracks: media.tracks })
+    if (media) onTape({ key: media.key, name: media.name, start: FIRST_FRAME, tracks: media.tracks, fit })
   }
   const choose = (from: Promise<Media | null>): void => {
     setError('')
@@ -222,6 +245,7 @@ function Player({ choice, hidden, role, port, state, tape, onTape, send }: Playe
       }}
     >
       <div className={styles.picture} onPointerDown={() => select(state, role)}>
+        <canvas ref={canvas} width={FRAME_WIDTH} height={FRAME_HEIGHT} />
         {url && <video ref={video} src={url} crossOrigin="anonymous" preload="auto" playsInline data-port={port} onError={() => preview()}
           onLoadedMetadata={(e) => loaded(e.currentTarget)} />}
         {note && <div className={error ? styles.problem : styles.note}>{note}</div>}

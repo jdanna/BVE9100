@@ -4,7 +4,8 @@ import type { Monitoring } from '@shared/monitor'
 import type { Deck, EmulatorState } from '@shared/types'
 import BlackTape from './BlackTape'
 import { recordTape, useRecordTape } from './recordTape'
-import { program, PROGRAM_HEIGHT, PROGRAM_WIDTH } from './program'
+import { FRAME_HEIGHT, FRAME_WIDTH } from '@shared/frame'
+import { program } from './program'
 import { isSelected, select } from './select'
 import { tapePlayer } from './tapePlayer'
 import TapeStrip from './TapeStrip'
@@ -40,7 +41,7 @@ export default function Recorder({ state, blacking, onBlacking, send }: Props): 
   return (
     <section className={recording ? styles.recording : styles.recorder} data-viewer="R" data-selected={isSelected(state, 'R')} aria-label="Recorder">
       <div className={styles.picture} onPointerDown={() => select(state, 'R')}>
-        <canvas ref={canvas} width={PROGRAM_WIDTH} height={PROGRAM_HEIGHT} />
+        <canvas ref={canvas} width={FRAME_WIDTH} height={FRAME_HEIGHT} />
         {recording > 0 && <span className={styles.badge}>REC</span>}
         {missing.length > 0 && <div className={styles.lost}>Not found: {missing.join(', ')}</div>}
       </div>

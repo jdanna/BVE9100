@@ -2,15 +2,16 @@ import { BARS } from '@shared/bars'
 import { CHANNELS } from '@shared/mix'
 import type { KeyLayer, Layer } from '@shared/tape'
 import type { Deck, EmulatorState } from '@shared/types'
+import { FRAME_HEIGHT, FRAME_WIDTH } from '@shared/frame'
 import { barsPicture } from './barsPicture'
 import { Follower, frameNow } from './follow'
+import { drawVideo, frameCanvas, openMedia } from './frameCanvas'
 import { KeyPicture } from './keyPicture'
 import { platform } from './platform'
 import { recordTape } from './recordTape'
 import { sound } from './sound'
 
-const WIDTH = 1280
-const HEIGHT = 720
+const [WIDTH, HEIGHT] = [FRAME_WIDTH, FRAME_HEIGHT]
 const AHEAD = [0.2, 0.5, 1].map((seconds) => seconds * 30) // frames; what comes up is cued and rolling before it is needed
 const IDLE = 3000 // ms before a voice that is not needed is given up
 const MAX_VOICES = 10
@@ -41,7 +42,7 @@ function playable(key: string, isKey: boolean): Promise<string> {
   return address
 }
 async function find(key: string): Promise<string> {
-  const media = await platform.openMedia(key)
+  const media = await openMedia(key)
   if (media.copyFirst) return platform.makePreview(key, () => undefined)
   const probe = document.createElement('video')
   probe.preload = 'metadata'
@@ -55,13 +56,16 @@ async function find(key: string): Promise<string> {
   return plays ? media.url : platform.makePreview(key, () => undefined)
 }
 
-/** Plays the record tape back: follows the record deck, with picture on `canvas` and four tracks into the mixer. */
+/**
+ * Plays the record tape back: follows the record deck, with picture on `canvas` (the frame, 720x486) and four tracks into the
+ * mixer. Each file is drawn with the framing it was recorded with.
+ */
 class TapePlayer {
-  readonly canvas = document.createElement('canvas')
+  private c = frameCanvas()
+  readonly canvas = this.c.canvas
   /** media that cannot be opened, by name */
   readonly missing = new Map<string, string>()
-  private c: CanvasRenderingContext2D
-  private scratch: CanvasRenderingContext2D
+  private scratch = frameCanvas()
   private voices: Voice[] = []
   private tracks = sound.tapeTracks()
   private tone = sound.toneOnTape(this.tracks)
@@ -69,11 +73,6 @@ class TapePlayer {
   private goodAt = 0
 
   constructor() {
-    this.canvas.width = WIDTH
-    this.canvas.height = HEIGHT
-    const size = { width: WIDTH, height: HEIGHT }
-    this.c = this.canvas.getContext('2d', { alpha: false })!
-    this.scratch = Object.assign(document.createElement('canvas'), size).getContext('2d', { alpha: false })!
     const loop = (): void => {
       requestAnimationFrame(loop)
       this.tick()
@@ -163,19 +162,17 @@ class TapePlayer {
       const to = through.length ? this.scratch : c
       const gain = Math.min(1, layer.gain)
       if (to !== c) to.fillRect(0, 0, WIDTH, HEIGHT)
-      if (layer.fill && voice) keyPicture(voice).add(to, to === c ? gain : 1, WIDTH, HEIGHT)
+      if (layer.fill && voice) keyPicture(voice).add(to, to === c ? gain : 1)
       else {
-        const picture = bars ? barsPicture : voice!.video
-        const [videoWidth, videoHeight] = picture instanceof HTMLCanvasElement ? [picture.width, picture.height] : [picture.videoWidth, picture.videoHeight]
-        const scale = Math.min(WIDTH / videoWidth, HEIGHT / videoHeight)
         to.globalCompositeOperation = 'lighter'
         to.globalAlpha = to === c ? gain : 1
-        to.drawImage(picture, (WIDTH - videoWidth * scale) / 2, (HEIGHT - videoHeight * scale) / 2, videoWidth * scale, videoHeight * scale)
+        if (bars) to.drawImage(barsPicture, 0, 0)
+        else drawVideo(to, voice!.video, layer.media.key, layer.media.fit ?? 'letterbox')
         to.globalCompositeOperation = 'source-over'
         to.globalAlpha = 1
       }
       if (to === c) continue
-      for (const key of through) keyPicture(key.voice).cut(to, WIDTH, HEIGHT, key.gain)
+      for (const key of through) keyPicture(key.voice).cut(to, key.gain)
       c.globalCompositeOperation = 'lighter'
       c.globalAlpha = gain
       c.drawImage(to.canvas, 0, 0)

@@ -37,7 +37,8 @@ const DEFAULTS: Settings = {
   mixer: { fader: [0, 0, 0, 0], mute: [false, false, false, false], patch: {}, monitor: 0.8, pair: '1/2' },
   third: 'P3',
   viewers: { out: false, single: false, showing: 'R' },
-  decklink: { device: '', framing: 'cut' }
+  decklink: { device: '' },
+  centerCut: false
 }
 
 const file = (name: string): string => join(app.getPath('userData'), name)
@@ -137,7 +138,7 @@ function createWindow(): void {
   emulator = new Emulator(PLACES, (state) => send('state', state), (lines) => send('log', lines))
   ipcMain.handle('settings:load', (): Settings => {
     const saved = readJson<Settings>('settings.json')
-    return { ...DEFAULTS, ...saved, sections: { ...DEFAULTS.sections, ...saved.sections }, mixer: { ...DEFAULTS.mixer, ...saved.mixer }, decklink: { ...DEFAULTS.decklink, ...saved.decklink } }
+    return { ...DEFAULTS, ...saved, sections: { ...DEFAULTS.sections, ...saved.sections }, mixer: { ...DEFAULTS.mixer, ...saved.mixer }, decklink: { device: saved.decklink?.device ?? DEFAULTS.decklink.device } }
   })
   ipcMain.on('settings:save', (_, settings: Settings) => writeJson('settings.json', settings))
   ipcMain.handle('emulator:state', () => emulator.state)

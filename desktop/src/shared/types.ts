@@ -1,3 +1,5 @@
+import type { Fit, Picture } from './frame'
+
 export type Section = 'players' | 'recorder' | 'switcher' | 'mixer' | 'display' | 'keyboard' | 'log'
 export type KeyboardKind = 'full' | 'mini' | 'bbc'
 
@@ -12,15 +14,13 @@ export interface Settings {
   /** the viewers, all in a grid or only one; out: in a window of their own */
   viewers: { out: boolean; single: boolean; showing: Viewer }
   decklink: DecklinkSettings
+  /** files loaded on the decks from now on fill the 4:3 frame and lose their sides; otherwise they are letterboxed */
+  centerCut: boolean
 }
-
-/** How the 16:9 recorder picture fills the DeckLink's 4:3 NTSC frame (src/shared/decklink.ts) */
-export type DecklinkFraming = 'cut' | 'letterbox' | 'anamorphic'
 
 export interface DecklinkSettings {
   /** the device's name; '' = off */
   device: string
-  framing: DecklinkFraming
 }
 
 /** The DeckLink output, as bve-decklink reports it */
@@ -62,6 +62,8 @@ export interface Tape {
   start: number
   /** audio tracks in the file, if known */
   tracks?: number
+  /** how its picture fills the frame (shared/frame.ts), chosen when it was loaded; letterbox when left out */
+  fit?: Fit
 }
 
 /** An opened media file */
@@ -73,6 +75,8 @@ export interface Media {
   tracks?: number
   /** use a preview copy: a browser plays only the first of several audio streams, and may mix more than two channels */
   copyFirst?: boolean
+  /** its picture, if it has one and it is known */
+  picture?: Picture
 }
 
 /** external: an emulator this app did not start (npm start, say), which it shows but does not stop */
