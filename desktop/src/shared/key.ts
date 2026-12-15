@@ -1,13 +1,14 @@
+import { FRAME_ASPECT, FRAME_HEIGHT, FRAME_WIDTH } from './frame'
 import type { KeyCapture, RecordedKey, Tape } from './types'
 
 // The live key: the MAXINE!'s raster, with the key as a fourth byte. The fill is already multiplied by the key, so a
-// keyed picture is fill + background x (1 - key).
+// keyed picture is fill + background x (1 - key). Its raster is the app's frame (shared/frame.ts), lower field first, so it
+// goes into the program 1:1, line for line.
 
-export const KEY_WIDTH = 720
-export const KEY_HEIGHT = 486
+export const KEY_WIDTH = FRAME_WIDTH
+export const KEY_HEIGHT = FRAME_HEIGHT
 export const KEY_BYTES = KEY_WIDTH * KEY_HEIGHT * 4
-/** Of the picture on screen: the pixels are 10:11 */
-export const KEY_ASPECT = (KEY_WIDTH * 10) / 11 / KEY_HEIGHT
+export const KEY_ASPECT = FRAME_ASPECT
 
 /** When the key was put over the program (true) or taken off, by this computer's clock */
 export type KeySwitch = [at: number, on: boolean]
