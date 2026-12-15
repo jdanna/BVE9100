@@ -92,6 +92,33 @@ if(EMSCRIPTEN)
     "-sEXPORTED_RUNTIME_METHODS=['FS','ccall','cwrap','UTF8ToString']")
 endif()
 
+# ---- DeckLink output (desktop app) ------------------------------------------
+# The SDK's headers for this system. Nothing of it is linked: the library comes from Desktop Video at run time.
+if(NOT EMSCRIPTEN)
+  if(WIN32)
+    set(DECKLINK_SDK ${CMAKE_SOURCE_DIR}/vendor/decklink/win)
+  elseif(APPLE)
+    set(DECKLINK_SDK ${CMAKE_SOURCE_DIR}/vendor/decklink/mac)
+  else()
+    set(DECKLINK_SDK ${CMAKE_SOURCE_DIR}/vendor/decklink/linux)
+  endif()
+  add_executable(bve-decklink src/decklink/bve_decklink.cpp)
+  target_include_directories(bve-decklink SYSTEM PRIVATE ${DECKLINK_SDK})
+  target_compile_options(bve-decklink PRIVATE -Wall -Wextra -Wno-unused-parameter)
+  if(WIN32)
+    # The IIDs come from DeckLinkAPI_i.c; one file that needs nothing installed
+    target_link_libraries(bve-decklink PRIVATE ole32 oleaut32 -static)
+  else()
+    find_package(Threads REQUIRED)
+    target_link_libraries(bve-decklink PRIVATE Threads::Threads)
+    if(APPLE)
+      target_link_libraries(bve-decklink PRIVATE "-framework CoreFoundation")
+    else()
+      target_link_libraries(bve-decklink PRIVATE ${CMAKE_DL_LIBS})
+    endif()
+  endif()
+endif()
+
 # ---- Tools ---------------------------------------------------------------
 if(NOT EMSCRIPTEN)
   add_executable(m68kdis tools/m68kdis/m68kdis.cpp)

@@ -36,7 +36,7 @@ function needed(files, own) {
 export async function afterPack({ appOutDir: app, packager }) {
   const name = packager.executableName // bve-9100
   const programs = [
-    ...readdirSync(app).map((n) => join(app, n)), join(app, 'resources/emulator/bve9100'), join(app, 'resources/bin/ffmpeg'), join(app, 'resources/bin/ffprobe')
+    ...readdirSync(app).map((n) => join(app, n)), join(app, 'resources/emulator/bve9100'), join(app, 'resources/emulator/bve-decklink'), join(app, 'resources/bin/ffmpeg'), join(app, 'resources/bin/ffprobe')
   ].filter((path) => { try { return isProgram(path) } catch { return false } })
   const nss = readdirSync(join(LIBRARIES, 'nss')).map((n) => join(LIBRARIES, 'nss', n)) // NSS loads these from its own folder
   const libraries = needed([...programs, ...BY_NAME, ...nss.filter((n) => n.endsWith('.so'))], app)
