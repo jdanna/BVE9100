@@ -6,7 +6,8 @@
 #   - the desktop app's packages (npm ci in desktop\)
 # Run it again at any time. It skips what is already done.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\setup\windows.ps1
+#   npm.cmd run setup
+#   or, with no Node yet: powershell -ExecutionPolicy Bypass -File scripts\setup\windows.ps1
 
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path

@@ -3,6 +3,7 @@
   "private": true,
   "description": "Sony BVE-9100 emulator: native build with CMake, web build with Emscripten",
   "scripts": {
+    "setup": "node scripts/setup/run.mjs",
     "build:desktop": "cmake -B build && cmake --build build -j",
     "start:desktop": "npm run build:desktop && ./run_ui.sh",
     "start": "npm run start:desktop",
