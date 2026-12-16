@@ -1,3 +1,17 @@
+## 1.4.0
+- Desktop: DeckLink output, NTSC 525i59.94, with the monitor's sound: the loudspeakers on 1-2, A1-A4 on 3-6
+- Desktop: one frame for everything, 720x486 at 29.97, interlaced; each player letterboxes (LB) or center-cuts (CUT) its file
+- Desktop: each source frame rate goes to fields by its own rule: 59.94p as true fields, 2:3 pulldown for 23.976, 24/30/60 played 0.1 % slow, PAL by field repeats
+- Desktop: a folder on your computer as the floppy in drive B, to load and save EDLs
+- Desktop: the monitor keys A1-A4 choose what the loudspeakers play; four lamps on the mixer show them
+- Desktop: a player with a file stops 10 s past either end of the file
+- Desktop: a divider between the editor and the monitors; 1, 1x2 and 2x2 viewers; Controls off for pictures only
+- Desktop: the recorder's monitor switches between PGM and Tape by itself
+- SWMEM: one bank, M/E 1, with KEY CUT, KEY MIX and FADE BLK; the switcher keeps its panel and puts it back before the events
+- SWMEM: a key cut stays on until the next key event
+- Shift or Ctrl held on your keyboard while you click an on-screen key gives its SHIFT or CTRL function
+- Smoother playback: less work for each screen frame, no pitch wobble when a player rolls, steadier DeckLink frames
+
 ## 1.3.2
 - Windows: an installer
 - Linux: one AppImage with everything inside, which needs no sandbox and shows the app's icon in the dock and menu
