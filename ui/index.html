@@ -535,10 +535,9 @@ const OX=10, OY=10;
 let lastScr=null, previewPal=null;   // previewPal: palette editor preview (6-bit RGB x 16) or null
 // Mobile layout (see the body.mobile styles): a touch screen. A desktop browser keeps the full keyboard at any size.
 const COARSE=window.matchMedia('(pointer: coarse)');
-let VIEW={screen:true, keyboard:'full', left:0};   // keyboard: 'full' | 'mini' | 'bbc' | 'off'; left: px the app covers left of the screen
+let VIEW={screen:true, keyboard:'full'};   // keyboard: 'full' | 'mini' | 'bbc' | 'off'
 const EMBED=!window.BVE_WEB && new URLSearchParams(location.search).has('embed');
 let lastKz=0;   // the keyboard's zoom at the last layout (0: not the mobile layout)
-let lastArea={top:-1, height:-1};   // the screen's row, as last told to the app
 function layout(){
   const W=window.innerWidth, H=window.innerHeight, mobile=COARSE.matches;
   document.body.classList.toggle('mobile', mobile);
@@ -569,14 +568,8 @@ function layout(){
     kwrap.scrollLeft=m.getBoundingClientRect().left-kwrap.getBoundingClientRect().left+kwrap.scrollLeft; }
   if(!mobile) kwrap.scrollLeft=0;
   lastKz=mobile ? kz : 0;
-  // screen: largest SW:SH box inside the wrap (minus its padding and the canvas border). The app can cover a strip on the
-  // left of the screen's row with its own controls (VIEW.left), so the screen keeps to the right of it; the app hears
-  // where that row is.
-  const wrap=document.getElementById('screenwrap');
-  wrap.style.paddingLeft=VIEW.left ? VIEW.left+'px' : '';
-  const ws=getComputedStyle(wrap), cs=getComputedStyle(cv);
-  const area={top:wrap.offsetTop, height:VIEW.screen ? wrap.offsetHeight : 0};
-  if(area.top!==lastArea.top || area.height!==lastArea.height){ lastArea=area; tellApp({bveScreenArea:area}); }
+  // screen: largest SW:SH box inside the wrap (minus its padding and the canvas border)
+  const wrap=document.getElementById('screenwrap'), ws=getComputedStyle(wrap), cs=getComputedStyle(cv);
   const aw=wrap.clientWidth-parseFloat(ws.paddingLeft)-parseFloat(ws.paddingRight)-parseFloat(cs.borderLeftWidth)-parseFloat(cs.borderRightWidth);
   const ah=wrap.clientHeight-parseFloat(ws.paddingTop)-parseFloat(ws.paddingBottom)-parseFloat(cs.borderTopWidth)-parseFloat(cs.borderBottomWidth);
   const k=Math.max(0.1, Math.min(aw/(SW+2*OX), ah/(SH+2*OY))), dpr=window.devicePixelRatio||1;
@@ -816,7 +809,7 @@ async function tick(){
 // those controls in its own, works them with messages, and is told their state and the keyboard's shape.
 const KINDS=['full','mini','bbc'];
 function setView(v){
-  VIEW={screen:v.screen!==false, keyboard:[...KINDS,'off'].includes(v.keyboard) ? v.keyboard : 'full', left:Math.max(0, Number(v.left)||0)};
+  VIEW={screen:v.screen!==false, keyboard:[...KINDS,'off'].includes(v.keyboard) ? v.keyboard : 'full'};
   const kind=VIEW.keyboard, $=id=>document.getElementById(id);
   document.querySelectorAll('#kinds button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.kind===kind));
   document.body.classList.toggle('noscreen', !VIEW.screen);

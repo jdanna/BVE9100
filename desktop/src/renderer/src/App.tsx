@@ -37,17 +37,11 @@ function statusText(state: EmulatorState): string {
  *  the mixer at its smallest */
 const besidePictures = (switcher: boolean, mixer: boolean): number => 34 + 1 + 85 + 75 + (switcher ? 185 : 0) + (mixer ? 264 : 0)
 
-/** px of the mixer's bar left of the display, over the keyboard */
-const MIXER_BAR = 256
-
-/** How wide the viewers and switcher (and the mixer, without the display) are: what the stage leaves. The stage is as wide
- *  as the display and keyboard need to fill the window's height, and the mixer's bar left of the display when it is there:
- *  stage = bar + display, display = (height - stage * keyboard) / DISPLAY_SHAPE. With no display: as wide as two rows of 4:3
- *  viewers need to fill the height. cqw, cqh: the workspace's size. */
-function sideWidth(display: boolean, keyboard: number, viewers: boolean, switcher: boolean, mixer: boolean, bar: number): string {
+/** How wide the viewers, switcher and mixer are: what the display and keyboard leave when they fill the window's height.
+ *  With no display: as wide as two rows of 4:3 viewers need to fill the height. cqw, cqh: the workspace's size. */
+function sideWidth(display: boolean, keyboard: number, viewers: boolean, switcher: boolean, mixer: boolean): string {
   if (!display) return viewers ? `clamp(500px, (100cqh - ${besidePictures(switcher, mixer)}px) * 400 / 297 + 33px, 50cqw)` : '500px'
-  const stage = `(${bar}px + (100cqh - 34px) / ${DISPLAY_SHAPE}) / ${(1 + keyboard / DISPLAY_SHAPE).toFixed(4)}`
-  return `max(500px, 100cqw - ${stage})`
+  return `max(500px, 100cqw - (100cqh - 34px) / ${(DISPLAY_SHAPE + keyboard).toFixed(3)})`
 }
 
 export default function App(): JSX.Element | null {
@@ -56,8 +50,6 @@ export default function App(): JSX.Element | null {
   const [lines, setLines] = useState<string[]>([])
   const [error, setError] = useState('')
   const [keyboardShape, setKeyboardShape] = useState(KEYBOARD_SHAPE)
-  // the display's row in the editor's page, where the mixer's bar goes
-  const [screenArea, setScreenArea] = useState<{ top: number; height: number } | null>(null)
   const [sourceKeys, setSourceKeys] = useState(false)
   const [palette, setPalette] = useState(false)
   const [gpi, setGpi] = useState(NO_GPI)
@@ -110,8 +102,8 @@ export default function App(): JSX.Element | null {
   const showView = useCallback(() => {
     const page = frame.current?.contentWindow
     if (!page || !settings || !state) return
-    const { display, keyboard, mixer } = settings.sections
-    tellPage({ bveView: { screen: display, keyboard: keyboard ? settings.keyboard : 'off', left: display && mixer ? MIXER_BAR : 0 } })
+    const { display, keyboard } = settings.sections
+    tellPage({ bveView: { screen: display, keyboard: keyboard ? settings.keyboard : 'off' } })
     page.focus() // so typing goes to the editor
   }, [settings, state?.port])
 
@@ -202,9 +194,8 @@ export default function App(): JSX.Element | null {
   useEffect(() => {
     const heard = (event: MessageEvent): void => {
       if (!frame.current || event.source !== frame.current.contentWindow) return
-      const { bveKeyboardShape, bveScreenArea, bveSourceKeys, bvePalette, bveGpi } = event.data ?? {}
+      const { bveKeyboardShape, bveSourceKeys, bvePalette, bveGpi } = event.data ?? {}
       if (typeof bveKeyboardShape === 'number') setKeyboardShape(bveKeyboardShape)
-      if (typeof bveScreenArea?.height === 'number') setScreenArea(bveScreenArea)
       if (typeof bveSourceKeys === 'boolean') setSourceKeys(bveSourceKeys)
       if (typeof bvePalette === 'boolean') setPalette(bvePalette)
       if (Array.isArray(bveGpi)) setGpi(bveGpi)
@@ -230,12 +221,7 @@ export default function App(): JSX.Element | null {
   const stageOn = sections.display || sections.keyboard
   const monitorsOn = sections.players || sections.recorder
   const viewersHere = monitorsOn && !settings.viewers.out
-  // the mixer goes in a bar left of the display, over the keyboard, when the display is there; else under the switcher
-  const mixerDocked = sections.mixer && sections.display && live && !!screenArea?.height
-  const mixerPanel = (docked: boolean): JSX.Element => (
-    <MixerPanel state={state} settings={settings.mixer} tapes={settings.tapes} docked={docked} onChange={(change) => setSettings((s) => s && { ...s, mixer: change(s.mixer) })} />
-  )
-  const panelsOn = sections.switcher || (sections.mixer && !mixerDocked)
+  const panelsOn = sections.switcher || sections.mixer
   const toggle = (name: Section): void => setSettings({ ...settings, sections: { ...sections, [name]: !sections[name] } })
   // the files on the decks now take the new framing too; recordings keep the one they were made with
   // a deck's Center cut: for its file now and those loaded later; what is on the tape keeps its own
@@ -338,16 +324,11 @@ export default function App(): JSX.Element | null {
           ) : (
             <div className={ui.empty}>{state.phase === 'stopped' ? 'The emulator is stopped.' : statusText(state)}</div>
           ))}
-          {mixerDocked && (
-            <div className={styles.mixerDock} style={{ top: 34 + screenArea.top, height: screenArea.height, width: MIXER_BAR }}>
-              {mixerPanel(true)}
-            </div>
-          )}
         </main>
         {/* kept while hidden: the recorder takes its picture and sound from the players */}
         <div className={stageOn ? styles.side : styles.sideAlone} hidden={!panelsOn && !viewersHere}
-          style={{ ...(stageOn && { flexBasis: sideWidth(sections.display, sections.keyboard ? keyboardShape : 0, viewersHere, sections.switcher, sections.mixer, sections.mixer && sections.display ? MIXER_BAR : 0) }),
-            '--pictures': `calc(100cqh - ${besidePictures(sections.switcher, sections.mixer && !mixerDocked)}px)` } as React.CSSProperties}>
+          style={{ ...(stageOn && { flexBasis: sideWidth(sections.display, sections.keyboard ? keyboardShape : 0, viewersHere, sections.switcher, sections.mixer) }),
+            '--pictures': `calc(100cqh - ${besidePictures(sections.switcher, sections.mixer)}px)` } as React.CSSProperties}>
           <Viewers sections={sections} fill={!stageOn} third={settings.third} viewers={settings.viewers} onChange={(viewers) => setSettings((s) => s && { ...s, viewers })}
             tools={<>
               {sections.recorder && <TapeTools state={state} onBlack={blackTape} onExport={() => setAsking(true)} />}
@@ -358,7 +339,7 @@ export default function App(): JSX.Element | null {
               onTapes={(change) => setSettings((s) => s && { ...s, tapes: change(s.tapes) })} />
           </Viewers>
           {sections.switcher && <SwitcherPanel state={state} send={(port, command) => attempt(api.device(port, command))} />}
-          {sections.mixer && !mixerDocked && mixerPanel(false)}
+          {sections.mixer && <MixerPanel state={state} settings={settings.mixer} tapes={settings.tapes} onChange={(change) => setSettings((s) => s && { ...s, mixer: change(s.mixer) })} />}
         </div>
         {!SECTIONS.some(([name]) => sections[name]) && <div className={ui.empty}>All sections are hidden. Turn one on in the top bar.</div>}
       </div>
