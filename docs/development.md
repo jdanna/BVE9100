@@ -118,6 +118,23 @@ outside. `GET /edits` (`src/edit_log.cpp`) is the as-run log: for each recording
 switcher's and the audio mixer's takes, the mixer's faders, mutes and patches, and where every deck was, exact to the frame (`npm run test:edits` checks it); `desktop/` builds on
 it. Protocol notes: `docs/rs422-idc.md`.
 
+SWMEM: the switcher keeps its panel in a register at the first STOR ED of an edit's events and puts it back before they
+run (`docs/rs422-idc.md`, "Event 0, the panel"). `npm run test:swmem` (`scripts/headless/swmem.mjs`) stores KEY CUT, KEY CUT
+and CUT events of M/E 1 through the editor's keys and checks the switcher frame by frame in a preview, and the takes and the
+key in the recordings of CTRL+REC and AUTO REC.
+
+Tape ends: `limits <first> <last>` gives a virtual VTR two ends, as frame counts (`limits off` takes them away). The deck
+treats them as the ends of a real tape. A cue (GO TO, CUE UP `22 05`, the pre-roll cue `22 14`, an AUTO REC cue `40 30`) or
+`goto` beyond an end lands on it. Play, FF, REW and variable speed stop there (STOP); shuttle and jog stay in their mode
+with the speed at 0, so that the dial brings the deck back. A deck that rolls in an edit holds at the end in STILL, and the
+edit timeline goes on (`beyond_`): the edit, its AUTO REC pass and the sequencer's phases end as they would without the end.
+A pre-roll that would start before the first end is shorter: the deck parks on the end, reports its later place on the
+edit timeline (`60 03`), and the IDC rolls it when the timeline gets there, so that it is at its in point on time. The
+research gives no tape-end status for the IDC, so the deck reports the transport code (STOP, STILL, SHTL) only.
+`/devices` has `limits` (`[first, last]` or null) and `end` (`"first"`, `"last"` or null) for each deck.
+`npm run test:limits` (`scripts/headless/deck-limits.mjs`) checks them through HTTP and the editor's keys, with an edit on
+each end.
+
 ## Desktop app
 
 `desktop/` (Electron, React) is the video editor around the emulator. `npm run app` runs it from the source (see Packages
@@ -179,7 +196,10 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
     timestamps: each field shows the picture of its moment.
   * `test/rate.test.ts` checks the plans and the exact cadences; `test/export.test.ts` checks the fields that each kind of
     source gives in the export.
-* `src/renderer/src/Players.tsx`, `follow.ts`: a video element per deck that keeps to the deck's position.
+* `src/renderer/src/Players.tsx`, `follow.ts`: a video element per deck that keeps to the deck's position. Each player with
+  a file sends its deck `limits`: from 300 frames (10 s) before `Tape.start` to 300 frames after `Tape.start` + the length in
+  tape frames (`tapeFrames()`), and `limits off` without a file. It sends them again when the tape, its start or its
+  length changes and after the emulator starts. The recorder has none.
   A seek leaves the video with no picture (readyState 1) until the new frame is decoded, so the monitors, the program and
   the tape draw it through `drawLatest()` (`frameCanvas.ts`), which keeps its last picture: a fast scrub does not flash black. The monitor draws it
   through `conform()` on a canvas of the frame (`frameCanvas.ts`). Formats Chromium cannot play get a preview copy

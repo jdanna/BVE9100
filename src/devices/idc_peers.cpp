@@ -55,7 +55,8 @@ void VirtualVtr::set_drop(bool on) {
 
 // Cue: wind at up to 50x toward the target, then park in STILL (as a Sony deck does after CUE UP)
 void VirtualVtr::cue_to(double frame) {
-    cue_target_ = frame; cueing_ = true; start_early_ = rolled_ = synced_ = edit_done_ = end_after_ = false;
+    frame = clamp(frame);
+    cue_target_ = frame; cueing_ = true; start_early_ = rolled_ = synced_ = edit_done_ = end_after_ = held_ = false; beyond_ = 0;
     mode_ = frame >= pos_ ? FF : REW;
     speed_ = frame >= pos_ ? 50 : -50;
 }
@@ -79,9 +80,20 @@ void VirtualVtr::next_in_list() {
 }
 
 // End of the edit's post-roll: the deck stops and reports "sequence ended"
+// At an end of the tape (limits): a deck that winds or plays stops there, one in shuttle or jog stays in that mode, still.
+// One that rolls in an edit shows the picture at the end and runs on in the edit (beyond_).
+void VirtualVtr::hold() {
+    const double to = clamp(pos_);
+    if (rolled_) { beyond_ += pos_ - to; held_ = true; mode_ = STILL; speed_ = 0; }
+    else if (mode_ == JOG || mode_ == SHUTTLE) speed_ = 0;
+    else { if (mode_ == REC) rec_stop(to); mode_ = STOP; speed_ = 0; }
+    if (!held_) LOGI("IDC %s (vtr): at the %s end of the tape, %s\n", label.c_str(), to <= first_ ? "first" : "last", tc_string().c_str());
+    pos_ = to;
+}
+
 void VirtualVtr::end_edit() {
     LOGI("IDC %s (vtr): edit sequence end at %s\n", label.c_str(), tc_string().c_str());
-    rolled_ = cued_ = cueing_ = synced_ = end_after_ = in_list_ = false; edit_done_ = true;
+    rolled_ = cued_ = cueing_ = synced_ = end_after_ = in_list_ = held_ = false; edit_done_ = true; beyond_ = 0;
     if (mode_ == REC) rec_stop(pos_);
     mode_ = STILL; speed_ = 0;
 }
@@ -109,14 +121,15 @@ void VirtualVtr::advance(double seconds) {
             else if (e.action == 0x11 && mode_ == REC) { mode_ = PLAY; rec_stop(e.frame); LOGI("IDC %s (vtr): record off at %s\n", label.c_str(), tc_string().c_str()); }
         }
     }
-    if (rolled_ && cue_mode_ == 0x20 && pos_ >= (double)edit_in_ + (double)(rec_end_ - rec_in_)) {
+    if (held_) beyond_ += seconds * fps_;              // held at an end of the tape: the edit runs on
+    if (rolled_ && cue_mode_ == 0x20 && pos_ + beyond_ >= (double)edit_in_ + (double)(rec_end_ - rec_in_)) {
         if (!list_.empty()) { next_in_list(); return; }
         if (end_after_) { end_edit(); return; }
     }
     if (rolled_ && rec_end_ > rec_in_) {                 // safety: stop 10 s after the end of the post-roll if 23 01 never comes
         double stop_at = (double)edit_in_ + (double)(rec_end_ - rec_in_) + 300;
-        if (pos_ + speed_ * seconds * fps_ >= stop_at) {
-            pos_ = stop_at; rolled_ = false; edit_done_ = false; mode_ = STOP; speed_ = 0;
+        if (pos_ + beyond_ + speed_ * seconds * fps_ >= stop_at) {
+            pos_ = clamp(stop_at - beyond_); rolled_ = held_ = false; beyond_ = 0; edit_done_ = false; mode_ = STOP; speed_ = 0;
             LOGI("IDC %s (vtr): edit roll finished at %s\n", label.c_str(), tc_string().c_str());
             return;
         }
@@ -133,6 +146,7 @@ void VirtualVtr::advance(double seconds) {
         return;
     }
     pos_ += speed_ * seconds * fps_;
+    if (limited_ && (pos_ < first_ || pos_ > last_)) hold();
     if (pos_ < 0) { pos_ = 0; speed_ = 0; mode_ = STOP; }
     servo_ = (mode_ == PLAY || mode_ == REC);
 }
@@ -245,7 +259,7 @@ std::vector<uint8_t> VirtualVtr::device_request(const std::vector<uint8_t>& m) {
                 if (mode_ == REC) rec_stop(pos_);
                 mode_ = STILL; speed_ = 0;
             }
-            rolled_ = cued_ = cueing_ = synced_ = edit_done_ = end_after_ = in_list_ = false; list_.clear();
+            rolled_ = cued_ = cueing_ = synced_ = edit_done_ = end_after_ = in_list_ = held_ = false; list_.clear(); beyond_ = 0;
         }
         last_cmd_ = m;
         return {0x04, 0, 0x33, sub};
@@ -347,7 +361,7 @@ std::vector<uint8_t> VirtualVtr::device_request(const std::vector<uint8_t>& m) {
                 bool rev = m.size() > 4 && (m[4] & 0x80);
                 int n = m.size() > 5 ? m[5] : 0;
                 cueing_ = cued_ = false;
-                if (sub == 0x20) { mode_ = JOG; speed_ = 0; pos_ += rev ? -n : n; if (pos_ < 0) pos_ = 0; break; }
+                if (sub == 0x20) { mode_ = JOG; speed_ = 0; pos_ = clamp(pos_ + (rev ? -n : n)); if (pos_ < 0) pos_ = 0; break; }
                 double v = n ? std::min(50.0, std::pow(10.0, n / 32.0 - 2.0)) : 0.0;
                 mode_ = sub == 0x10 ? JOG : sub == 0x11 ? VAR : SHUTTLE;
                 speed_ = rev ? -v : v;
@@ -370,16 +384,20 @@ std::string VirtualVtr::status_json() const {
     std::string tn;
     static const char* tnames[] = {"V", "A1", "A2", "A3", "A4"};
     for (int i = 0; i < 5; i++) if (rec_tracks_ & (0x04 << i)) { if (!tn.empty()) tn += " "; tn += tnames[i]; }
-    char b[640];
+    char b[768];
     // frame: tape position in frames (30 per timecode second, played at 29.97 per second), with the fraction; df: the
     // tape has drop-frame timecode and frame counts its real frames (01:00:00;00 = 107892)
     // edit: the edit sequence this deck is in (armed = recorder armed by the edit preset, active = cueing / parked /
     // rolling, in / out = recorder in and out points); rec: the last recording (from / to in tape frames, to = -1 while
-    // recording; tracks: V 0x04, A1-A4 0x08-0x40, also spelt out in "track_names"; now: those recording at this moment)
-    snprintf(b, sizeof b, "{\"kind\":\"vtr\",\"label\":\"%s\",\"mode\":\"%s\",\"tc\":\"%s\",\"df\":%s,\"frame\":%.2f,\"speed\":%.3f,\"tape\":%s,"
+    // recording; tracks: V 0x04, A1-A4 0x08-0x40, also spelt out in "track_names"; now: those recording at this moment);
+    // limits: the ends of the tape, null = none; end: the one the deck stands at, null = neither
+    char lim[96] = "\"limits\":null,\"end\":null,";
+    if (limited_) snprintf(lim, sizeof lim, "\"limits\":[%.0f,%.0f],\"end\":%s,", first_, last_,
+                           pos_ <= first_ ? "\"first\"" : pos_ >= last_ ? "\"last\"" : "null");
+    snprintf(b, sizeof b, "{\"kind\":\"vtr\",\"label\":\"%s\",\"mode\":\"%s\",\"tc\":\"%s\",\"df\":%s,\"frame\":%.2f,\"speed\":%.3f,\"tape\":%s,%s"
              "\"edit\":{\"armed\":%s,\"active\":%s,\"preset\":%u,\"in\":%u,\"out\":%u},"
              "\"rec\":{\"n\":%llu,\"from\":%.0f,\"to\":%.0f,\"tracks\":%u,\"track_names\":\"%s\",\"manual\":%s,\"now\":%d}}",
-             label.c_str(), names[mode_], tc_string().c_str(), drop_ ? "true" : "false", pos_, speed_, tape_ ? "true" : "false",
+             label.c_str(), names[mode_], tc_string().c_str(), drop_ ? "true" : "false", pos_, speed_, tape_ ? "true" : "false", lim,
              rec_armed_ ? "true" : "false", (rolled_ || cued_ || cueing_ || synced_) ? "true" : "false", preset_, rec_in_, rec_out_,
              (unsigned long long)rec_n_, rec_from_, rec_to_, rec_tracks_, tn.c_str(), rec_manual_ ? "true" : "false",
              mode_ == REC && !track_changes_.empty() ? track_changes_.back().tracks : 0);
@@ -387,6 +405,16 @@ std::string VirtualVtr::status_json() const {
 }
 
 bool VirtualVtr::control(const std::string& cmd, const std::string& arg) {
+    if (cmd == "limits") {                               // the ends of the tape: limits <first frame> <last frame>, limits off
+        double a = 0, b = 0;
+        if (arg.empty() || arg == "off") { limited_ = false; return true; }
+        if (sscanf(arg.c_str(), "%lf %lf", &a, &b) != 2 || b < a || a < 0) return false;
+        limited_ = true; first_ = a; last_ = b;
+        LOGI("IDC %s (vtr): tape from frame %.0f to %.0f\n", label.c_str(), a, b);
+        if (cueing_) cue_target_ = clamp(cue_target_);
+        else if (!rolled_ && !cued_ && !synced_ && (pos_ < first_ || pos_ > last_)) hold();   // a deck at rest goes to the end
+        return true;
+    }
     if (cmd == "df") {                                   // the tape's timecode: 1 drop-frame, 0 not, auto = as the editor is set
         if (mode_ == REC || rolled_ || (arg != "0" && arg != "1" && arg != "auto")) return false;
         drop_auto_ = arg == "auto";
@@ -397,13 +425,13 @@ bool VirtualVtr::control(const std::string& cmd, const std::string& arg) {
     else if (mode_ != REC && cmd == "rec") rec_start(pos_, true);
     cueing_ = false;
     if (cmd != "stop" && cmd != "still") cued_ = false;
-    rolled_ = edit_done_ = synced_ = end_after_ = in_list_ = false; list_.clear();
+    rolled_ = edit_done_ = synced_ = end_after_ = in_list_ = held_ = false; list_.clear(); beyond_ = 0;
     for (auto& e : events_) e.done = true;
     if (cmd == "cue") { cue_to(atof(arg.c_str())); return true; }
     if (cmd == "play") { mode_ = PLAY; speed_ = 1; standby_ = true; }
     else if (cmd == "rec") { mode_ = REC; speed_ = 1; }
     else if (cmd == "still") { mode_ = STILL; speed_ = 0; }
-    else if (cmd == "goto") { pos_ = atof(arg.c_str()); mode_ = STILL; speed_ = 0; }   // frame number
+    else if (cmd == "goto") { pos_ = clamp(atof(arg.c_str())); mode_ = STILL; speed_ = 0; }   // frame number
     else if (cmd == "stop") { mode_ = STOP; speed_ = 0; }
     else if (cmd == "ff") { mode_ = FF; speed_ = 10; }
     else if (cmd == "rew") { mode_ = REW; speed_ = -10; }
@@ -461,6 +489,10 @@ std::vector<uint8_t> LearnPort::reply(const std::vector<uint8_t>& m) {
 // [fields after the in point (4)] [transition: rate in fields (2); recall: register] [payload (4)]
 void LearnPort::start(int64_t in, int64_t out) {
     events_.clear(); next_ = 0; out_ = out; state_ = RUNNING;
+    if (g_verbose >= 1) {
+        std::string h; char b[4]; for (uint8_t x : list_) { snprintf(b, sizeof b, "%02x ", x); h += b; }
+        LOGI("IDC: learned events from %lld to %lld: %s\n", (long long)in, (long long)out, h.c_str());
+    }
     for (size_t i = 8; i + 2 <= list_.size();) {
         const size_t n = (size_t)(list_[i] << 8 | list_[i + 1]), end = i + 2 + n;
         if (n < 10 || end > list_.size()) break;
@@ -481,10 +513,10 @@ std::vector<LearnPort::Event> LearnPort::due(double timeline, bool running) {
     return now;
 }
 
-void VirtualSwitcher::take(int to, int type, int frames, const char* why) {
+void VirtualSwitcher::take(int to, int type, int frames, const char* why, bool flip) {
     take_++; take_from_ = pgm_; take_to_ = to; take_type_ = type; take_frames_ = type ? frames : 0;
     take_queue_.push_back({event_frame_, type, pgm_, to, take_frames_});
-    if (!type || frames <= 0) { if (to != pgm_) pst_ = pgm_; pgm_ = to; in_trans_ = false; }
+    if (!type || frames <= 0) { if (to != pgm_ && flip) pst_ = pgm_; pgm_ = to; in_trans_ = false; }
     else { in_trans_ = true; trans_to_ = to; pst_ = to; trans_pos_ = 0; trans_len_ = frames; }
     LOGI("IDC %s (switcher): %s %s to %d (%d frames, %s)\n", label.c_str(), why, type == 0 ? "cut" : type == 8 ? "wipe" : "mix",
          to, take_frames_, running_ ? "edit timeline" : "live");
@@ -544,14 +576,18 @@ void VirtualSwitcher::advance(double seconds) {
             int type = d[0], A = d[2], B = d[4];
             if (d[1] != 0xFF && d[3] != 0xFF) {
                 const bool on = d[1] & 0x40, fade = type & 1;
-                if (A != 0xFF && A != pgm_) take(A, 0, 0, "event");
+                if (A != 0xFF && A != pgm_) take(A, 0, 0, "event", !panel_);
                 if (key_src_ != d[3]) { move(KEY, 0, 0); key_src_ = d[3]; }
                 move(KEY, fade || on ? 1 : 0, 0);
                 move(LEVEL, fade && !on ? 0 : 1, 0);
+                edit_key_ = true;
                 continue;
             }
-            clear_key();
-            if (type == 0) { if (A != 0xFF && A != pgm_) take(A, 0, 0, "event"); }
+            // A crosspoint without a key ends the edit's own key (CUT OUT). It leaves a key that SWMEM or the panel put on:
+            // an edit sends one at its in point, in a preview and for an edit that AUTO REC joins on the point itself, so
+            // that it acts a frame after a SWMEM event at the in point
+            if (edit_key_) { clear_key(); edit_key_ = false; }
+            if (type == 0) { if (A != 0xFF && A != pgm_) take(A, 0, 0, "event", !panel_); }
             else { trans_ = type; if (A != 0xFF && A != pgm_) take(A, 0, 0, "event"); if (B != 0xFF) pst_ = B; }
         } else if (e.kind == 0x50 && d.size() >= 3) {
             // transition: [what, rate (fields, 16 bit)]: 4 = take the preset bus with the pending transition type,
@@ -571,40 +607,87 @@ void VirtualSwitcher::advance(double seconds) {
     event_frame_ = -1;
 }
 
-// An event of SWMEM: CUT or FADE on the M/E takes the preset bus, on the key turns it on or off; SOURCE sets the preset bus
-// or what the key is filled with. The preset bus holds the recorder until SOURCE says otherwise, so that a preview and the
-// edit do the same whatever was on it before; in a dissolve or a wipe it is the edit's own.
+// An event of SWMEM (tools/mkdlg.py), all of M/E 1: CUT and MIX take the preset bus, KEY CUT and KEY MIX turn the key on
+// or off, FADE BLK fades the picture to or from black; SOURCE sets the preset bus. Without the panel put back for these
+// events (no register), the preset bus holds the recorder until SOURCE says otherwise, so that a preview and the edit do
+// the same whatever was on it before; in a dissolve or a wipe it is the edit's own. Events stored with the menus' first
+// version have a bank of their own for the key (1): CUT and FADE turn it on or off, SOURCE sets its fill.
 void VirtualSwitcher::run(const LearnPort::Event& e) {
+    enum { CUT, MIX, KEY_CUT, KEY_MIX, FADE_BLACK };
     const bool dissolve = std::any_of(events_.begin(), events_.end(), [](const Event& x) { return x.kind == 0x50; });
-    if (!preset_set_ && !dissolve) pst_ = 1;
+    if (!preset_set_ && !dissolve && snapshot_ < 0) pst_ = 1;
     preset_set_ = true;
-    if (e.bank == 0) {
-        if (e.what == LearnPort::SOURCE) pst_ = e.value;
-        else take(pst_, e.value && e.rate ? 4 : 0, e.rate, "SWMEM");
+    if (e.what == LearnPort::SOURCE) {
+        if (e.bank == 0) { pst_ = e.value; return; }
+        if (key_src_ == e.value) return;
+        const double on = parts_[KEY].to;
+        move(KEY, 0, 0); key_src_ = e.value; move(KEY, on, 0);
         return;
     }
-    const double on = parts_[KEY].to;
-    if (e.what == LearnPort::SOURCE) {
-        if (key_src_ == e.value) return;
-        move(KEY, 0, 0); key_src_ = e.value; move(KEY, on, 0);
-    } else {
+    const int effect = e.bank == 1 ? KEY_CUT + (e.value ? 1 : 0) : e.value;
+    switch (effect) {
+    case CUT: take(pst_, 0, 0, "SWMEM"); break;
+    case MIX: take(pst_, e.rate ? 4 : 0, e.rate, "SWMEM"); break;
+    case KEY_CUT: case KEY_MIX:
         if (!key_src_) key_src_ = 8;                              // AX1
-        move(KEY, on ? 0 : 1, e.value ? e.rate : 0);
+        move(KEY, parts_[KEY].to ? 0 : 1, effect == KEY_MIX ? e.rate : 0);
+        edit_key_ = false;
+        break;
+    case FADE_BLACK: move(LEVEL, parts_[LEVEL].to ? 0 : 1, e.rate); edit_key_ = false; break;
+    default: LOGI("IDC %s (switcher): SWMEM effect %d not known\n", label.c_str(), e.value);
     }
+}
+
+VirtualSwitcher::Panel VirtualSwitcher::panel() const {
+    return {in_trans_ ? trans_to_ : pgm_, in_trans_ ? pgm_ : pst_, trans_, rate_, pattern_, key_src_, parts_[KEY].to, parts_[LEVEL].to, dsk_};
+}
+
+void VirtualSwitcher::recall(const Panel& p) {
+    if (p.pgm != pgm_ || in_trans_) take(p.pgm, 0, 0, "register");
+    pst_ = p.pst; trans_ = p.trans; rate_ = p.rate; pattern_ = p.pattern;
+    if (key_src_ != p.key_src) { move(KEY, 0, 0); key_src_ = p.key_src; }
+    move(KEY, p.key, 0);
+    move(LEVEL, p.level, 0);
+    edit_key_ = false;
+    dsk_ = p.dsk;
 }
 
 std::vector<uint8_t> VirtualSwitcher::device_request(const std::vector<uint8_t>& m) {
     uint8_t cmd = m[2], sub = m.size() > 3 ? m[3] : 0;
-    if (!(cmd == 0x64 || cmd == 0x6C || cmd == 0x08)) { log_.push_back(m); if (log_.size() > 16) log_.erase(log_.begin()); }
+    if (!(cmd == 0x64 || cmd == 0x6C || cmd == 0x08)) {
+        log_.push_back(m); if (log_.size() > 16) log_.erase(log_.begin());
+        if (g_verbose >= 2) {
+            std::string h; char b[4]; for (uint8_t x : m) { snprintf(b, sizeof b, "%02x ", x); h += b; }
+            LOGI("IDC %s (switcher): <- %s\n", label.c_str(), h.c_str());
+        }
+    }
     if (cmd == 0x08) {                                   // IDC poll 08 xx (device state)
         if (sub == 0x00) return {0x02, 0, 0x18, 0x00, 0x00, 0x00};
         return {0x02, 0, 0x18, sub, 0x00};
+    }
+    // SWMEM's event 0, the panel: 2E <0> <banks (2)> <register (2)> stores it at the first STOR ED of an edit's events,
+    // 2C 00 <0 (2)> <banks (2)> <register (2)> puts it back before they run. There is one bank, M/E 1, with its key
+    if (cmd == 0x2E && m.size() >= 8 && (m[4] | m[5])) {
+        const int reg = m[6] << 8 | m[7];
+        const Panel p = panel();
+        auto it = std::find_if(registers_.begin(), registers_.end(), [&](const auto& r) { return r.first == reg; });
+        if (it != registers_.end()) it->second = p; else registers_.push_back({reg, p});
+        stored_ = reg;
+        LOGI("IDC %s (switcher): panel stored in register %d: pgm %d pst %d, key %s (fill %d), picture %s, DSK %s\n", label.c_str(), reg,
+             p.pgm, p.pst, p.key ? "on" : "off", p.key_src, p.level ? "up" : "black", p.dsk ? "on" : "off");
+    }
+    if (cmd == 0x2C && sub == 0x00 && m.size() >= 10) {
+        const int reg = m[8] << 8 | m[9];
+        auto it = std::find_if(registers_.begin(), registers_.end(), [&](const auto& r) { return r.first == reg; });
+        panel_ = it != registers_.end() && (m[6] | m[7]);
+        snapshot_ = panel_ ? reg : -1;
+        if (panel_) { recall(it->second); LOGI("IDC %s (switcher): panel of register %d put back\n", label.c_str(), reg); }
     }
     if (auto r = learn_.reply(m); !r.empty()) return r;
     if (cmd == 0x21 && sub == 0x40 && m.size() >= 9) {
         // live crosspoint on the program bus (MONITOR SELECT = PGM: source keys, end of a preview): 21 40 00 02 00 ff xx
         int x = m[8];
-        if (x != 0xFF) clear_key();
+        if (x != 0xFF) { clear_key(); edit_key_ = panel_ = false; }
         if (x != 0xFF && x != pgm_) take(x, 0, 0, "source key");
         return {0x04, 0, 0x31, sub};
     }
@@ -620,6 +703,7 @@ std::vector<uint8_t> VirtualSwitcher::device_request(const std::vector<uint8_t>&
     }
     if (cmd == 0x40 && sub == 0x00 && m.size() >= 8) {   // start the edit timeline (same value as the VTRs get)
         timeline_ = (double)be32(m, 4); running_ = true;
+        if (!learn_.ready() && !learn_.active()) panel_ = false;     // no SWMEM events in this one
         LOGI("IDC %s (switcher): timeline started at %u, %zu events\n", label.c_str(), be32(m, 4), events_.size());
         return {0x04, 0, 0x50, sub};
     }
@@ -646,16 +730,17 @@ std::string VirtualSwitcher::status_json() const {
     snprintf(buf, sizeof buf,
              "{\"kind\":\"switcher\",\"label\":\"%s\",\"pgm\":%d,\"pst\":%d,\"transition\":\"%s\",\"rate\":%d,\"pattern\":%d,"
              "\"in_transition\":%s,\"progress\":%.3f,\"take\":{\"n\":%llu,\"type\":\"%s\",\"from\":%d,\"to\":%d,\"frames\":%d},"
-             "\"timeline\":{\"running\":%s,\"frame\":%.0f,\"pending\":%d,\"last\":\"%s\"},\"snapshot\":%d,"
-             "\"keyer\":{\"src\":%d,\"key\":{\"now\":%.3f,\"to\":%.0f,\"frames\":%d},\"level\":{\"now\":%.3f,\"to\":%.0f,\"frames\":%d}},\"recent\":[",
+             "\"timeline\":{\"running\":%s,\"frame\":%.0f,\"pending\":%d,\"last\":\"%s\"},\"snapshot\":%d,\"stored\":%d,\"dsk\":%s,"
+             "\"keyer\":{\"changes\":%llu,\"src\":%d,\"key\":{\"now\":%.3f,\"to\":%.0f,\"frames\":%d},\"level\":{\"now\":%.3f,\"to\":%.0f,\"frames\":%d}},\"recent\":[",
              label.c_str(), pgm_, pst_, tn, rate_, pattern_, in_trans_ ? "true" : "false", in_trans_ && trans_len_ > 0 ? trans_pos_ / trans_len_ : 0.0,
              (unsigned long long)take_, tk, take_from_, take_to_, take_frames_, running_ ? "true" : "false", timeline_, pending,
-             last_event_.c_str(), snapshot_, key_src_, k.now(), k.to, k.frames, l.now(), l.to, l.frames);
+             last_event_.c_str(), snapshot_, stored_, dsk_ ? "true" : "false", (unsigned long long)key_changes_, key_src_, k.now(), k.to, k.frames, l.now(), l.to, l.frames);
     return std::string(buf) + last + "]}";
 }
 
 // From outside the editor (HTTP POST /devices/<port>): pgm N (cut), pst N, cut (take the preset bus),
-// auto [frames] (transition to the preset bus), trans cut|mix|wipe, rate N (frames)
+// auto [frames] (transition to the preset bus), trans cut|mix|wipe, rate N (frames), key 1|0 (M/E 1's key on or off),
+// dsk 1|0 (the downstream key, which the desktop app keys)
 bool VirtualSwitcher::control(const std::string& cmd, const std::string& arg) {
     if (cmd == "pgm") take(atoi(arg.c_str()), 0, 0, "remote");
     else if (cmd == "pst") pst_ = atoi(arg.c_str());
@@ -663,6 +748,8 @@ bool VirtualSwitcher::control(const std::string& cmd, const std::string& arg) {
     else if (cmd == "auto") take(pst_, trans_ ? trans_ : 4, arg.empty() ? rate_ : atoi(arg.c_str()), "remote");
     else if (cmd == "trans") trans_ = arg == "wipe" ? 8 : arg == "mix" ? 4 : 0;
     else if (cmd == "rate") rate_ = std::max(1, atoi(arg.c_str()));
+    else if (cmd == "key") { if (!key_src_) key_src_ = 8; move(KEY, atoi(arg.c_str()) ? 1 : 0, 0); edit_key_ = false; }   // M/E 1's key (AX1) on or off
+    else if (cmd == "dsk") dsk_ = atoi(arg.c_str()) != 0;
     else return false;
     return true;
 }

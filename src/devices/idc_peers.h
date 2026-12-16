@@ -31,6 +31,7 @@ public:
     std::vector<uint8_t> reply(const std::vector<uint8_t>& msg);              // empty: not one of these commands
     std::vector<Event> due(double timeline, bool running);                    // the events to run now, in order
     bool active() const { return state_ == RUNNING; }
+    bool ready() const { return state_ == READY; }
 private:
     void start(int64_t in, int64_t out);
     std::vector<uint8_t> list_;                                   // as sent
@@ -123,7 +124,14 @@ protected:
     // (each deck gets its own in point with 40 05 and the recorder's with 40 01), so decks parked one pre-roll
     // before their in points all sit at the same timeline position and roll together.
     double timeline_ = 0;
-    double timeline_pos() const { return pos_ - (double)edit_in_ + (double)rec_in_; }
+    double timeline_pos() const { return pos_ + beyond_ - (double)edit_in_ + (double)rec_in_; }
+    // The ends of the tape (control "limits <first> <last>"): the deck goes no further, as at the ends of a real tape. A cue
+    // beyond an end lands on it; play, wind, shuttle, jog and GO TO stop there. A deck that rolls in an edit holds its picture
+    // at the end, and beyond_ counts on the frames it would have played, so that the edit's timeline goes on.
+    bool limited_ = false; double first_ = 0, last_ = 0, beyond_ = 0;
+    bool held_ = false;                            // rolling in an edit, held at an end
+    double clamp(double f) const { return limited_ ? std::min(std::max(f, first_), last_) : f; }
+    void hold();                                   // pos_ went past an end: back to it, and stop
 };
 
 // Virtual video switcher behind a SW'ER IDC (IDC type 0x1xxx). The editor drives it with live crosspoint commands
@@ -160,21 +168,37 @@ protected:
     };
     Ramp parts_[2] = {{}, {1, 1, 0, 0}};
     int key_src_ = 0;
+    bool dsk_ = false;                 // the downstream key: the desktop app keys AX1 after the switcher (KEY ON)
     uint64_t key_changes_ = 0;
     std::vector<KeyRecord> key_queue_;
     void move(Part p, double to, int frames);
     void run(const LearnPort::Event& e);                          // an event of SWMEM
     bool preset_set_ = false;                                     // the preset bus has been set for this run of them
     void clear_key() { move(KEY, 0, 0); move(LEVEL, 1, 0); }
+    // The panel as SWMEM learns it (event 0: 2E, "read your setting", at the first STOR ED of an edit's events) and puts
+    // it back before the events run (2C 00): the buses, the next transition, the key and the fade to black. An E-FILE
+    // register of the switcher, numbered as the editor gives it.
+    struct Panel { int pgm, pst, trans, rate, pattern, key_src; double key, level; bool dsk; };
+    std::vector<std::pair<int, Panel>> registers_;
+    Panel panel() const;
+    void recall(const Panel& p);
+    // The panel was put back for the events of this preview or edit: the edit's own cuts then leave the preset bus as the
+    // panel had it, for SWMEM's CUT and MIX. Otherwise a cut puts the old program there
+    bool panel_ = false;
+    // The key and the fade to black are the edit's own (a KEY edit, 41 40 with a key): its next crosspoint without a key
+    // takes them off again. Those of SWMEM, of a panel put back and of the remote "key" stay until changed
+    bool edit_key_ = false;
     std::vector<TakeRecord> take_queue_;
     int64_t event_frame_ = -1;         // frame of the timed event being run
-    void take(int to, int type, int frames, const char* why);   // cut (type 0) or start a transition to crosspoint `to`
+    // cut (type 0) or start a transition to crosspoint `to`; a cut puts the old program on the preset bus unless !flip
+    void take(int to, int type, int frames, const char* why, bool flip = true);
     LearnPort learn_;
     int pgm_ = 1, pst_ = 2;            // program / preset bus crosspoints
     int trans_ = 0;                    // transition type of the next take: 0 cut, 4 mix, 8 wipe (editor's codes)
     int rate_ = 30;                    // transition rate in frames
     int pattern_ = 0;                  // wipe pattern
     int snapshot_ = -1;                // last recalled switcher memory (E-FILE register), -1 none
+    int stored_ = -1;                  // last stored one
     // transition in progress: from pgm_ to trans_to_, trans_pos_ frames of trans_len_
     bool in_trans_ = false; int trans_to_ = 0; double trans_pos_ = 0, trans_len_ = 0;
     uint64_t take_ = 0; int take_type_ = 0, take_frames_ = 0, take_from_ = 0, take_to_ = 0;

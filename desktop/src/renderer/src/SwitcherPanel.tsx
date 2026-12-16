@@ -46,7 +46,7 @@ export default function SwitcherPanel({ state, send }: { state: EmulatorState; s
       </div>
       <div className={styles.transition}>
         <div className={styles.inset}>
-          <button className={styles.button} aria-pressed={key.on} data-lit={key.on || keyed ? 'pgm' : undefined} title={KEY_NOTES[key.state] || 'Key the MAXINE! over the program. It is recorded with the program.'} onClick={() => liveKey.put(!key.on)}>KEY<br />ON</button>
+          <button className={styles.button} aria-pressed={key.on} data-lit={key.on || keyed ? 'pgm' : undefined} title={KEY_NOTES[key.state] || 'Key the MAXINE! over the program. It is recorded with the program.'} onClick={() => liveKey.toggle(switcher?.port)}>KEY<br />ON</button>
         </div>
         <div className={styles.inset}>
           <button className={styles.button} disabled={!switcher} title={switcher && `${switcher.transition}, ${switcher.rate} frames`} onClick={() => tell('auto')}>AUTO<br />TRANS</button>

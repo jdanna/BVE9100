@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const PORT = 8094
+const PORT = Number(process.env.BVE_PORT) || 8094
 const BASE = `http://127.0.0.1:${PORT}`
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const wires = new Function(`return {${readFileSync(join(ROOT, 'ui/index.html'), 'utf8').match(/const WIRE = \{([\s\S]*?)\n\};/)[1]}}`)()
@@ -183,16 +183,16 @@ try {
   assert.deepEqual([toBars.pgm, toBars.takes], [10, [{ at: toBars.in, type: 'mix', from: 10, to: 9, frames: 30 }]])
   console.log('dissolve from black to AX2, previewed and recorded: ok')
 
-  // events of the switcher's and the mixer's own menus (tools/mkdlg.py): the key fades in and cuts out, P2 goes on the
-  // M/E's preset bus and fades in; A1 and A2 fade to silence
+  // events of the switcher's and the mixer's own menus (tools/mkdlg.py): the key of M/E 1 mixes in and cuts out, P2 goes
+  // on the preset bus and M/E 1 mixes to it; A1 and A2 fade to silence
   await keys('CUT', 'P1', 'ENTER', 'P1', ...tc('1010000'), 'SET IN', 'R', ...tc('1014000'), 'SET IN', ...tc('500'), 'SET DUR')
   const event = async (effect, at) => { await keys('F4', ...effect, 'ENTER', ...tc(at), 'SET IN', 'STOR ED'); await sleep(2500) }
-  const [ME, KEY, CUT, FADE] = ['F1', 'F2', 'F1', 'F2']
+  const [ME1, MIX, KEY_CUT, KEY_MIX] = ['F1', 'F2', 'F3', 'F4']
   await keys('SWMEM')
-  await event([KEY, FADE, ...tc('100')], '1014100')
-  await event([KEY, CUT], '1014300')
-  await event([ME, '3'], '1014310')
-  await event([ME, FADE, ...tc('15')], '1014315')
+  await event([ME1, KEY_MIX, ...tc('100')], '1014100')
+  await event([ME1, KEY_CUT], '1014300')
+  await event([ME1, '3'], '1014310')
+  await event([ME1, MIX, ...tc('15')], '1014315')
   await keys('RET', 'MXMEM')
   await event([...tc('10')], '1014100')
   await event(['F1', 'F2', ...tc('100')], '1014200')
