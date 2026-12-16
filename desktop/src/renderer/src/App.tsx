@@ -33,18 +33,14 @@ function statusText(state: EmulatorState): string {
   return state.phase === 'external' ? `Connected to the emulator on port ${state.port}` : 'Running'
 }
 
-/** How wide the viewers, switcher and mixer are. With the viewers here: as wide as two rows of 4:3 viewers, the switcher and
- *  the mixer at its smallest need to fill the window's height; the mixer takes what is left over. Without them: what the
- *  display and keyboard leave when they fill the window's height. cqw, cqh: the workspace's size. */
+/** px over and under the viewers' pictures in the column: the bar over them, two rows of monitor controls, the switcher and
+ *  the mixer at its smallest */
+const besidePictures = (switcher: boolean, mixer: boolean): number => 34 + 1 + 85 + 75 + (switcher ? 185 : 0) + (mixer ? 264 : 0)
+
+/** How wide the viewers, switcher and mixer are: what the display and keyboard leave when they fill the window's height.
+ *  With no display: as wide as two rows of 4:3 viewers need to fill the height. cqw, cqh: the workspace's size. */
 function sideWidth(display: boolean, keyboard: number, viewers: boolean, switcher: boolean, mixer: boolean): string {
-  if (viewers) {
-    // px over and under the pictures: the bar over the viewers, two rows of monitor controls, the switcher, the mixer
-    const fixed = 34 + 1 + 85 + 75 + (switcher ? 185 : 0) + (mixer ? 264 : 0)
-    // the two pictures of a column are (width - 33px) / 2 wide, at 400:297
-    const fit = `(100cqh - ${fixed}px) * 400 / 297 + 33px`
-    return `clamp(500px, ${fit}, max(500px, 60cqw))`
-  }
-  if (!display) return '500px'
+  if (!display) return viewers ? `clamp(500px, (100cqh - ${besidePictures(switcher, mixer)}px) * 400 / 297 + 33px, 50cqw)` : '500px'
   return `max(500px, 100cqw - (100cqh - 34px) / ${(DISPLAY_SHAPE + keyboard).toFixed(3)})`
 }
 
@@ -228,8 +224,13 @@ export default function App(): JSX.Element | null {
   const panelsOn = sections.switcher || sections.mixer
   const toggle = (name: Section): void => setSettings({ ...settings, sections: { ...sections, [name]: !sections[name] } })
   // the files on the decks now take the new framing too; recordings keep the one they were made with
-  const centerCut = (on: boolean): void =>
-    setSettings((s) => s && { ...s, centerCut: on, tapes: Object.fromEntries(Object.entries(s.tapes).map(([port, tape]) => [port, { ...tape, fit: on ? 'centercut' : 'letterbox' }])) })
+  // a deck's Center cut: for its file now and those loaded later; what is on the tape keeps its own
+  const centerCut = (port: string, on: boolean): void =>
+    setSettings((s) => s && {
+      ...s,
+      centerCut: { ...s.centerCut, [port]: on },
+      tapes: s.tapes[port] ? { ...s.tapes, [port]: { ...s.tapes[port], fit: on ? 'centercut' : 'letterbox' } } : s.tapes
+    })
 
   return (
     <div className={styles.app}>
@@ -326,17 +327,15 @@ export default function App(): JSX.Element | null {
         </main>
         {/* kept while hidden: the recorder takes its picture and sound from the players */}
         <div className={stageOn ? styles.side : styles.sideAlone} hidden={!panelsOn && !viewersHere}
-          style={stageOn ? { flexBasis: sideWidth(sections.display, sections.keyboard ? keyboardShape : 0, viewersHere, sections.switcher, sections.mixer) } : undefined}>
+          style={{ ...(stageOn && { flexBasis: sideWidth(sections.display, sections.keyboard ? keyboardShape : 0, viewersHere, sections.switcher, sections.mixer) }),
+            '--pictures': `calc(100cqh - ${besidePictures(sections.switcher, sections.mixer)}px)` } as React.CSSProperties}>
           <Viewers sections={sections} fill={!stageOn} third={settings.third} viewers={settings.viewers} onChange={(viewers) => setSettings((s) => s && { ...s, viewers })}
             tools={<>
-              <label className={`${ui.check} ${styles.fit}`} title="Center cut: 16:9 files fill the 4:3 frame and lose their sides. Off: they are letterboxed. For the files on the decks now and those loaded later; what is on the tape keeps its own.">
-                <input type="checkbox" checked={settings.centerCut} onChange={(e) => centerCut(e.target.checked)} />Center cut
-              </label>
               {sections.recorder && <TapeTools state={state} onBlack={blackTape} onExport={() => setAsking(true)} />}
             </>}
             onKey={({ type, key, code, shiftKey, ctrlKey, altKey }) => tellPage({ bveKeyboard: { type, key, code, shiftKey, ctrlKey, altKey } })}>
             {sections.recorder && <Recorder state={state} blacking={blacking} onBlacking={setBlacking} send={(port, command) => attempt(api.device(port, command))} />}
-            <Players state={state} third={settings.third} fit={settings.centerCut ? 'centercut' : 'letterbox'} onThird={(third) => setSettings({ ...settings, third })} tapes={settings.tapes} hidden={!sections.players} send={(port, command) => attempt(api.device(port, command))}
+            <Players state={state} third={settings.third} centerCut={settings.centerCut} onCenterCut={centerCut} onThird={(third) => setSettings({ ...settings, third })} tapes={settings.tapes} hidden={!sections.players} send={(port, command) => attempt(api.device(port, command))}
               onTapes={(change) => setSettings((s) => s && { ...s, tapes: change(s.tapes) })} />
           </Viewers>
           {sections.switcher && <SwitcherPanel state={state} send={(port, command) => attempt(api.device(port, command))} />}

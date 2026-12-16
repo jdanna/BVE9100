@@ -38,7 +38,7 @@ const DEFAULTS: Settings = {
   third: 'P3',
   viewers: { out: false, single: false, showing: 'R' },
   decklink: { device: '' },
-  centerCut: false
+  centerCut: {}
 }
 
 const file = (name: string): string => join(app.getPath('userData'), name)
@@ -138,7 +138,9 @@ function createWindow(): void {
   emulator = new Emulator(PLACES, (state) => send('state', state), (lines) => send('log', lines))
   ipcMain.handle('settings:load', (): Settings => {
     const saved = readJson<Settings>('settings.json')
-    return { ...DEFAULTS, ...saved, sections: { ...DEFAULTS.sections, ...saved.sections }, mixer: { ...DEFAULTS.mixer, ...saved.mixer }, decklink: { device: saved.decklink?.device ?? DEFAULTS.decklink.device } }
+    return { ...DEFAULTS, ...saved, sections: { ...DEFAULTS.sections, ...saved.sections }, mixer: { ...DEFAULTS.mixer, ...saved.mixer }, decklink: { device: saved.decklink?.device ?? DEFAULTS.decklink.device },
+      // one setting for all decks before 1.4
+      centerCut: typeof saved.centerCut === 'boolean' ? { B: saved.centerCut, C: saved.centerCut, D: saved.centerCut } : { ...saved.centerCut } }
   })
   ipcMain.on('settings:save', (_, settings: Settings) => writeJson('settings.json', settings))
   ipcMain.handle('emulator:state', () => emulator.state)

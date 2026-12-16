@@ -86,7 +86,7 @@ export default function Viewers({ viewers, onChange, third, sections, tools, fil
           </button>
         )}
       </header>
-      <main className={alone ? styles.one : styles.grid} data-showing={alone ? one : undefined} data-fill={out || fill || undefined}>{children}</main>
+      <main className={alone ? styles.one : styles.grid} data-showing={alone ? one : undefined} data-rows={alone ? 1 : 2} data-fill={out || fill || undefined}>{children}</main>
     </>
   )
   if (!out) return <section className={fill ? styles.viewersFill : styles.viewers} hidden={!available.length} aria-label="Viewers">{contents}</section>

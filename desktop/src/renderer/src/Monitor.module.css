@@ -6,10 +6,14 @@
 
 /* the frame, 720x486, at its shape on screen: 10:11 pixels, 720*10/11 : 486 = 400:297, about 4:3. The box always has that
    shape, and the side column is as wide as the box needs (App.tsx sideWidth). */
-.picture { position: relative; flex: none; width: 100%; aspect-ratio: 400 / 297; background: #000; border-radius: var(--radius-sm); overflow: hidden; }
+.picture { position: relative; flex: none; align-self: center; width: 100%; aspect-ratio: 400 / 297; background: #000; border-radius: var(--radius-sm); overflow: hidden; }
 .picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* in a window of their own, or with no display beside them, the viewers fill the window: the 4:3 frame is as large as its
    cell allows, in the cell's middle */
+/* no taller than the column leaves for the pictures (--pictures, App.tsx): half of it each in the grid, all of it and a row
+   of controls alone; then narrower, still 4:3, in the cell's middle */
+[data-rows='2'] .picture { width: min(100%, max(120px, var(--pictures, 100vh) / 2 * 400 / 297)); }
+[data-rows='1'] .picture { width: min(100%, max(120px, (var(--pictures, 100vh) + 75px) * 400 / 297)); }
 [data-fill] .picture { container-type: size; flex: 1; width: auto; min-height: 0; aspect-ratio: auto; background: none; }
 [data-fill] .picture canvas { inset: 0; margin: auto; width: min(100cqw, 100cqh * 400 / 297); height: min(100cqh, 100cqw * 297 / 400); background: #000; border-radius: var(--radius-sm); }
 .picture video { display: none; }
@@ -54,6 +58,7 @@
 .form .warn { color: var(--color-warning); }
 .form footer { display: flex; justify-content: flex-end; gap: var(--space-2); }
 
+.cut { gap: 3px; font-size: var(--font-size-xs); white-space: nowrap; cursor: pointer; }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
 .line .start { width: 84px; flex-shrink: 0; font-size: var(--font-size-xs); padding: 1px 4px; }
 

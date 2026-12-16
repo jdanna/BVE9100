@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FRAME_HEIGHT, FRAME_WIDTH, type Fit } from '@shared/frame'
+import { FRAME_HEIGHT, FRAME_WIDTH } from '@shared/frame'
 import { FPS, fromTimecode, toTimecode } from '@shared/timecode'
 import type { Deck, EmulatorState, Media, Settings, Tape, Viewer } from '@shared/types'
 import { Follower, frameNow } from './follow'
@@ -23,14 +23,15 @@ interface Props {
   tapes: Record<string, Tape>
   hidden: boolean
   third: Settings['third']
-  /** for files loaded from now on */
-  fit: Fit
+  /** by deck: its files fill the 4:3 frame and lose their sides; otherwise they are letterboxed */
+  centerCut: Record<string, boolean>
+  onCenterCut(port: string, on: boolean): void
   onThird(show: Settings['third']): void
   onTapes(change: (tapes: Record<string, Tape>) => Record<string, Tape>): void
   send(port: string, command: string): void
 }
 
-export default function Players({ state, tapes, hidden, third, fit, onThird, onTapes, send }: Props): JSX.Element {
+export default function Players({ state, tapes, hidden, third, centerCut, onCenterCut, onThird, onTapes, send }: Props): JSX.Element {
   // P3 goes on playing while its monitor shows AX1
   const choice = (
     <span className={styles.choice} role="group" aria-label="Third monitor">
@@ -42,7 +43,7 @@ export default function Players({ state, tapes, hidden, third, fit, onThird, onT
   return (
     <div style={{ display: hidden ? 'none' : 'contents' }} role="group" aria-label="Players">
       {PLAYERS.map(([port, role]) => (
-        <Player key={port} fit={fit} choice={role === 'P3' ? choice : undefined} hidden={role === 'P3' && third === 'AX1'} role={role} port={port} state={state} tape={tapes[port]} send={(command) => send(port, command)}
+        <Player key={port} centerCut={!!centerCut[port]} onCenterCut={(on) => onCenterCut(port, on)} choice={role === 'P3' ? choice : undefined} hidden={role === 'P3' && third === 'AX1'} role={role} port={port} state={state} tape={tapes[port]} send={(command) => send(port, command)}
           onTape={(tape) =>
             onTapes((all) => {
               const { [port]: _, ...others } = all
@@ -59,7 +60,8 @@ interface PlayerProps {
   /** in place of the name: switches this monitor to another source */
   choice?: JSX.Element
   hidden: boolean
-  fit: Fit
+  centerCut: boolean
+  onCenterCut(on: boolean): void
   role: Viewer & Source
   port: string
   state: EmulatorState
@@ -68,7 +70,7 @@ interface PlayerProps {
   send(command: string): void
 }
 
-function Player({ choice, hidden, fit, role, port, state, tape, onTape, send }: PlayerProps): JSX.Element {
+function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tape, onTape, send }: PlayerProps): JSX.Element {
   const deck = state.devices.find((d): d is Deck => d.kind === 'vtr' && d.port === port)
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -214,7 +216,7 @@ function Player({ choice, hidden, fit, role, port, state, tape, onTape, send }: 
   }, [state.ready, key, start, length, offTape, parked])
 
   const load = (media: Media | null): void => {
-    if (media) onTape({ key: media.key, name: media.name, start: FIRST_FRAME, tracks: media.tracks, fit })
+    if (media) onTape({ key: media.key, name: media.name, start: FIRST_FRAME, tracks: media.tracks, fit: centerCut ? 'centercut' : 'letterbox' })
   }
   const choose = (from: Promise<Media | null>): void => {
     setError('')
@@ -263,6 +265,9 @@ function Player({ choice, hidden, fit, role, port, state, tape, onTape, send }: 
               if (e.key === 'Enter') e.currentTarget.blur()
             }} />
         )}
+        <label className={`${ui.check} ${styles.cut}`} title="Center cut: 16:9 files fill the 4:3 frame and lose their sides. Off: they are letterboxed. For this player's file now and those loaded later; what is on the tape keeps its own.">
+          <input type="checkbox" checked={centerCut} onChange={(e) => onCenterCut(e.target.checked)} />Cut
+        </label>
         <button className={ui.btnSmall} onClick={() => choose(platform.pickMedia())}>Load…</button>
         {tape && <button className={ui.btnSmall} onClick={() => onTape(null)}>Eject</button>}
       </div>

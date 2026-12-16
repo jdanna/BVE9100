@@ -135,8 +135,8 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
     shape, or says square pixels, counts as NTSC. 16:9 anamorphic NTSC goes by its shape.
   * Sizes and places are even, so that the fields and the colour samples stay in step.
 
-  The fit is `Tape.fit`, chosen when a file is loaded on a deck (`Settings.centerCut`, the Center cut checkbox over the
-  monitors). Recordings keep it in their media. Without it a file is letterboxed. `desktop/test/frame.test.ts` has the
+  The fit is `Tape.fit`, chosen when a file is loaded on a deck (`Settings.centerCut` by deck, each player's Cut box; a
+  change also applies to the file on that deck now). Recordings keep it in their media. Without it a file is letterboxed. `desktop/test/frame.test.ts` has the
   numbers.
 * Fields: what is already in the frame goes in 1:1, with `imageSmoothingEnabled` off: the MAXINE! key, its captures, the bars,
   the tape and NTSC files. Each line stays a line of the same field. Cuts, dissolves, the key and fades work pixel by pixel,
@@ -158,9 +158,10 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
 * `src/renderer/src/Viewers.tsx` shows the monitors in the main window or, through a portal, in one of their own, in a grid
   or one at a time. `SwitcherPanel.tsx`, after Sony's DVS-2000, and `MixerPanel.tsx` are under them.
   Each monitor's picture box always has the frame's shape, 400:297 (about 4:3). Beside the display, `sideWidth()` in `App.tsx`
-  makes the column as wide as two rows of monitors, the switcher and the smallest mixer need to fill the window's height.
-  The mixer takes the height that is left. In their own window, or with no display, the monitors fill their cells, and the
-  4:3 frame sits in the middle of each cell.
+  gives the column what the display and keyboard leave when they fill the window's height. `--pictures` is the height the
+  column leaves for the pictures. A picture is no taller than its share of it, so it gets narrower, still 4:3, in the middle
+  of its cell. In their own window, or with no display, the monitors fill their cells, and the 4:3 frame sits in the middle
+  of each cell.
 * `src/main/keyFeed.ts` reads MAXINE! Studio's live feed (`127.0.0.1:49101`: `GET /status`, `GET /video` with a 48-byte header
   and 720x486 BGRK per frame, premultiplied, lower field first), passes it to the window as `media://live/key` and captures it
   to lossless FFV1 while the recorder records. Its raster is the frame, so it goes over the program 1:1, field for field.

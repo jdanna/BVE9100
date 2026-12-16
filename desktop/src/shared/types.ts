@@ -14,8 +14,8 @@ export interface Settings {
   /** the viewers, all in a grid or only one; out: in a window of their own */
   viewers: { out: boolean; single: boolean; showing: Viewer }
   decklink: DecklinkSettings
-  /** files loaded on the decks from now on fill the 4:3 frame and lose their sides; otherwise they are letterboxed */
-  centerCut: boolean
+  /** by deck (B, C, D): its files fill the 4:3 frame and lose their sides; otherwise they are letterboxed */
+  centerCut: Record<string, boolean>
 }
 
 export interface DecklinkSettings {
