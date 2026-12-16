@@ -5,7 +5,7 @@ import type { Deck, EmulatorState } from '@shared/types'
 import { FRAME_HEIGHT, FRAME_WIDTH } from '@shared/frame'
 import { barsPicture } from './barsPicture'
 import { Follower, frameNow } from './follow'
-import { drawVideo, frameCanvas, openMedia } from './frameCanvas'
+import { drawLatest, frameCanvas, hasPicture, openMedia } from './frameCanvas'
 import { KeyPicture } from './keyPicture'
 import { platform } from './platform'
 import { recordTape } from './recordTape'
@@ -138,7 +138,7 @@ class TapePlayer {
   private draw(picture: Layer[], t: number): void {
     const { c } = this
     const voiceOf = (layer: KeyLayer): Voice | undefined => this.voices.find((v) => v.line === lineOf(layer, t))
-    const there = (voice: Voice | undefined): voice is Voice => !!voice && voice.video.readyState >= 2 && !!voice.video.videoWidth
+    const there = (voice: Voice | undefined): voice is Voice => !!voice && hasPicture(voice.video, voice.key)
     const shown = picture.map((layer) => ({ layer, voice: voiceOf(layer), keys: (layer.under ?? []).map((key) => ({ voice: voiceOf(key), gain: key.gain ?? 1 })) })).filter(({ voice }) => voice?.onTape !== false)
     const ready = shown.every(({ layer, voice, keys }) => this.missing.has(layer.media.key) || ((there(voice) || layer.media.key === BARS.key) && keys.every(({ voice }) => voice?.onTape === false || there(voice))))
     if (!ready && performance.now() - this.goodAt < LATE) return
@@ -167,7 +167,7 @@ class TapePlayer {
         to.globalCompositeOperation = 'lighter'
         to.globalAlpha = to === c ? gain : 1
         if (bars) to.drawImage(barsPicture, 0, 0)
-        else drawVideo(to, voice!.video, layer.media.key, layer.media.fit ?? 'letterbox')
+        else drawLatest(to, voice!.video, layer.media.key, layer.media.fit ?? 'letterbox')
         to.globalCompositeOperation = 'source-over'
         to.globalAlpha = 1
       }

@@ -143,7 +143,9 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   so they keep the fields too. Other sources are drawn and exported as whole frames, so both fields come from the same moment.
   Interlaced HD files are deinterlaced (yadif) for the export and for preview copies; a monitor draws a file that Chromium plays
   directly as it decodes it.
-* `src/renderer/src/Players.tsx`, `follow.ts`: a video element per deck that keeps to the deck's position. The monitor draws it
+* `src/renderer/src/Players.tsx`, `follow.ts`: a video element per deck that keeps to the deck's position.
+  A seek leaves the video with no picture (readyState 1) until the new frame is decoded, so the monitors, the program and
+  the tape draw it through `drawLatest()` (`frameCanvas.ts`), which keeps its last picture: a fast scrub does not flash black. The monitor draws it
   through `conform()` on a canvas of the frame (`frameCanvas.ts`). Formats Chromium cannot play get a preview copy
   (`src/main/media.ts`); NTSC files and keys keep their lines and fields there.
 * `src/renderer/src/recordTape.ts` takes finished recordings from `GET /edits`, with the media that was loaded at the

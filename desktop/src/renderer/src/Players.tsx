@@ -3,7 +3,7 @@ import { FRAME_HEIGHT, FRAME_WIDTH } from '@shared/frame'
 import { FPS, fromTimecode, toTimecode } from '@shared/timecode'
 import type { Deck, EmulatorState, Media, Settings, Tape, Viewer } from '@shared/types'
 import { Follower, frameNow } from './follow'
-import { drawVideo, openMedia } from './frameCanvas'
+import { drawLatest, openMedia } from './frameCanvas'
 import LiveSource from './LiveSource'
 import { platform } from './platform'
 import { reels, type Reel } from './reels'
@@ -160,7 +160,7 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
       c.fillStyle = '#000'
       c.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
       const { key, fit } = reel.current ?? {}
-      if (key && fit && element.readyState >= 2 && element.videoWidth && element.style.visibility !== 'hidden') drawVideo(c, element, key, fit)
+      if (key && fit && element.style.visibility !== 'hidden') drawLatest(c, element, key, fit)
     }
     const loop = (): void => {
       frame = requestAnimationFrame(loop)

@@ -3,7 +3,7 @@ import { AutoMonitor, type MonitorCues, monitorCues, type Monitoring, monitorSou
 import type { EmulatorState, Switcher } from '@shared/types'
 import { FRAME_HEIGHT, FRAME_WIDTH } from '@shared/frame'
 import { barsPicture } from './barsPicture'
-import { drawVideo, frameCanvas } from './frameCanvas'
+import { drawLatest, frameCanvas } from './frameCanvas'
 import { liveKey } from './liveKey'
 import { reels } from './reels'
 import { sound } from './sound'
@@ -23,8 +23,8 @@ function draw(c: CanvasRenderingContext2D, crosspoint: number, alpha: number): v
   if (CROSSPOINT_PORTS[crosspoint] === 'A') return c.drawImage(tapePlayer.canvas, 0, 0)
   if (!reel) return
   const { video, key, fit } = reel
-  if (video.readyState < 2 || !video.videoWidth || video.style.visibility === 'hidden') return
-  drawVideo(c, video, key, fit)
+  if (video.style.visibility === 'hidden') return
+  drawLatest(c, video, key, fit)
 }
 
 /**
