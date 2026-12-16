@@ -19,11 +19,15 @@ export default function AppMenu({ onCommand }: { onCommand(command: TapeCommand)
     const away = (event: Event): void => {
       if (!box.current?.contains(event.target as Node) || (event as KeyboardEvent).key === 'Escape') setOpen(false)
     }
+    // a click on the editor's page takes the focus from this window
+    const close = (): void => setOpen(false)
     document.addEventListener('pointerdown', away)
     document.addEventListener('keydown', away)
+    window.addEventListener('blur', close)
     return () => {
       document.removeEventListener('pointerdown', away)
       document.removeEventListener('keydown', away)
+      window.removeEventListener('blur', close)
     }
   }, [open])
   return (
