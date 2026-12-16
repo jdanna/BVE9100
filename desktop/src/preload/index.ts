@@ -59,7 +59,8 @@ const api: Platform = {
     onState: (listener) => listen('decklink:state', listener),
     refresh: () => ipcRenderer.invoke('decklink:refresh'),
     play: (device) => ipcRenderer.invoke('decklink:play', device),
-    frame: (rgba) => ipcRenderer.send('decklink:frame', rgba)
+    frame: (rgba) => ipcRenderer.send('decklink:frame', rgba),
+    sound: (pcm, lead) => ipcRenderer.send('decklink:sound', pcm, lead)
   }
 }
 contextBridge.exposeInMainWorld('bve', api)

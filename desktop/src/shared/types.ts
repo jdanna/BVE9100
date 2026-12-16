@@ -323,5 +323,7 @@ export interface Platform {
     play(device: string): Promise<void>
     /** a 720x486 RGBA picture */
     frame(rgba: Uint8ClampedArray): void
+    /** a block of sound: 48 kHz, 8 channels, 32-bit, interleaved (shared/decklink.ts); `lead`: µs until it is heard */
+    sound(pcm: Int32Array, lead: number): void
   }
 }

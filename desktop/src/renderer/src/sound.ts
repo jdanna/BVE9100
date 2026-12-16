@@ -1,6 +1,8 @@
 import { TONE_HZ, TONE_PEAK } from '@shared/bars'
 import { BARS_CROSSPOINT, CHANNELS, CROSSPOINT_PORTS, dbToGain, mixerProgress, monitorPairs, stereoSide, STRAIGHT, trackGain } from '@shared/mix'
 import type { AudioBus, Mixer, MixerSettings } from '@shared/types'
+import { DECKLINK_CHANNELS, DECKLINK_SAMPLE_RATE } from '@shared/decklink'
+import tapUrl from './decklinkTap.worklet.ts?worker&url'
 
 const SMOOTH = 0.008 // seconds; changes glide this fast instead of clicking
 const TONE = 'AX2'
@@ -15,9 +17,14 @@ interface Input {
   gains: GainNode[][]
 }
 
-/** The audio mixer: deck tracks > patch and crosspoints > faders A1-A4 > loudspeakers, which have A1 and A2 or A3 and A4, or the same tracks of the record tape. */
+/**
+ * The audio mixer: deck tracks > patch and crosspoints > faders A1-A4 > loudspeakers, which have A1 and A2 or A3 and A4, or
+ * the same tracks of the record tape. The DeckLink output has 8 channels (shared/decklink.ts): the loudspeakers' left and
+ * right before their volume, then A1-A4 of the mixer or of the tape, as the loudspeakers have them but without the pair
+ * buttons, then 2 silent. It runs at the DeckLink's 48 kHz, so its sound goes as it is.
+ */
 class Sound {
-  private ctx = new AudioContext({ latencyHint: 'interactive' })
+  private ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: DECKLINK_SAMPLE_RATE })
   private inputs = new Map<string, Input>()
   private faders: GainNode[] = []
   private monitor: GainNode
@@ -25,6 +32,9 @@ class Sound {
   /** by channel or tape track: on the loudspeakers, or not while the other pair is */
   private pairs: { program: GainNode[]; tape: GainNode[] }
   private listening: { program: GainNode[]; tape: GainNode[] }
+  /** the DeckLink output's channels, and by channel or tape track what goes on 3-6 */
+  private deck: { channels: ChannelMergerNode; program: GainNode[]; tape: GainNode[] }
+  private tap: Promise<void> | null = null
   private taps: AnalyserNode[] = [] // A1-A4 after the faders, then left and right
   private tone: GainNode
   private set = new WeakMap<AudioParam, number>()
@@ -40,6 +50,15 @@ class Sound {
     this.monitor = ctx.createGain()
     stereo.connect(this.monitor).connect(ctx.destination)
     this.sides = [left, right]
+    const channels = ctx.createChannelMerger(DECKLINK_CHANNELS)
+    left.connect(channels, 0, 0)
+    right.connect(channels, 0, 1)
+    const track = (): GainNode[] => Array.from({ length: CHANNELS }, (_, channel) => {
+      const on = ctx.createGain()
+      on.connect(channels, 0, 2 + channel)
+      return on
+    })
+    this.deck = { channels, program: track(), tape: track() }
     const choice = (): GainNode[] => this.sides.map((side) => {
       const on = ctx.createGain()
       on.connect(side)
@@ -56,6 +75,7 @@ class Sound {
     for (let channel = 0; channel < CHANNELS; channel++) {
       const fader = ctx.createGain()
       fader.connect(this.pairs.program[channel])
+      fader.connect(this.deck.program[channel])
       this.faders.push(fader)
     }
     for (const node of [...this.faders, left, right]) {
@@ -85,6 +105,40 @@ class Sound {
   listen(to: 'program' | 'tape'): void {
     for (const side of this.listening.program) this.glide(side.gain, to === 'program' ? 1 : 0)
     for (const side of this.listening.tape) this.glide(side.gain, to === 'tape' ? 1 : 0)
+    for (const on of this.deck.program) this.glide(on.gain, to === 'program' ? 1 : 0)
+    for (const on of this.deck.tape) this.glide(on.gain, to === 'tape' ? 1 : 0)
+  }
+
+  /**
+   * Sends the DeckLink output's sound to `send`, in blocks of 512 sample frames, 8 channels of 32-bit samples
+   * (decklinkTap.worklet.ts), until the function it returns is called. `lead`: µs from now until the loudspeakers play the
+   * block's last sample. A player shows each picture as its sound plays there, so the block goes with the pictures of then.
+   */
+  async capture(send: (pcm: Int32Array, lead: number) => void): Promise<() => void> {
+    const { ctx } = this
+    this.tap ??= ctx.audioWorklet.addModule(tapUrl).catch((err) => {
+      this.tap = null
+      throw err
+    })
+    await this.tap
+    const node = new AudioWorkletNode(ctx, 'decklink-tap', {
+      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+      channelCount: DECKLINK_CHANNELS, channelCountMode: 'explicit', channelInterpretation: 'discrete'
+    })
+    node.port.onmessage = ({ data }: MessageEvent<{ pcm: Int32Array; end: number }>) => {
+      const { contextTime, performanceTime } = ctx.getOutputTimestamp()
+      const heard = contextTime && performanceTime ? performanceTime + (data.end - contextTime) * 1000
+        : performance.now() + (data.end - ctx.currentTime + ctx.outputLatency) * 1000
+      send(data.pcm, Math.round((heard - performance.now()) * 1000))
+    }
+    this.deck.channels.connect(node)
+    node.connect(ctx.destination) // silent: it keeps the node running
+    return () => {
+      this.deck.channels.disconnect(node)
+      node.disconnect()
+      node.port.onmessage = null
+      node.port.close()
+    }
   }
 
   /** The four tracks of the record tape, on the recorder's input of the mixer */
@@ -94,7 +148,10 @@ class Sound {
     this.input('A', tracks)
     const splitter = ctx.createChannelSplitter(CHANNELS)
     tracks.connect(splitter)
-    for (let track = 0; track < CHANNELS; track++) splitter.connect(this.pairs.tape[track], track)
+    for (let track = 0; track < CHANNELS; track++) {
+      splitter.connect(this.pairs.tape[track], track)
+      splitter.connect(this.deck.tape[track], track)
+    }
     return tracks
   }
 
