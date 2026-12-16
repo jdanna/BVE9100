@@ -40,6 +40,43 @@ export interface DecklinkState {
   missing: boolean
 }
 
+/** A file of the floppy folder that is on the emulated floppy */
+export interface FloppyEntry {
+  /** in the folder */
+  name: string
+  /** on the floppy, as the editor lists it: "SHOW1.EDL" */
+  dos: string
+  size: number
+  /** ms since 1970 */
+  modified: number
+  /** 'BVE' (the editor's own format), 'CMX', 'Setup' or '' */
+  kind: string
+  /** the editor's delete mark: the letter it gave the file, or null */
+  deleted: string | null
+  /** new or changed in the folder since the floppy went in: on the floppy after Refresh */
+  change: 'new' | 'changed' | null
+}
+
+/** A folder of the computer as the floppy in the editor's drive B (src/main/floppy.ts) */
+export interface FloppyState {
+  /** null: none chosen yet */
+  folder: string | null
+  /** the folder is the floppy in drive B; it goes in again when the emulator has started */
+  inserted: boolean
+  /** in the emulator's drive now */
+  inDrive: boolean
+  files: FloppyEntry[]
+  /** files of the folder that are not on the floppy, and why */
+  left: { name: string; why: string }[]
+  /** bytes free on the floppy */
+  free: number
+  /** the folder has changed on the computer since the floppy went in */
+  stale: boolean
+  /** what happened last, e.g. what the editor saved */
+  note: string
+  error: string | null
+}
+
 export type Viewer = 'R' | 'P1' | 'P2' | 'P3'
 
 /** The audio mixer's own controls, for its channels A1-A4. Sent to the emulator's mixer, which logs them with each recording. */
@@ -311,6 +348,18 @@ export interface Platform {
   onToggle(listener: (what: Section | 'layout' | 'viewers') => void): () => void
   /** the viewers' own window was closed by hand */
   onViewersClosed(listener: () => void): () => void
+  /** a folder of the computer as the editor's floppy; a platform without one leaves it out */
+  floppy?: {
+    state(): Promise<FloppyState>
+    onState(listener: (state: FloppyState) => void): () => void
+    /** a folder dialog; the folder chosen goes in the drive */
+    pick(): Promise<void>
+    /** puts the folder in the drive again, with what changed on the computer */
+    insert(): Promise<void>
+    eject(): Promise<void>
+    /** opens the folder in the file manager */
+    reveal(): void
+  }
   /** the DeckLink output; a platform without one leaves it out */
   decklink?: {
     state(): Promise<DecklinkState>

@@ -1,0 +1,28 @@
+/* The floppy panel (FloppyPanel.tsx): over the editor's top right corner, under the stage bar, as the palette's */
+.panel {
+  position: absolute; top: 40px; right: 12px; z-index: 5; width: 440px; max-width: calc(100% - 24px); max-height: calc(100% - 52px);
+  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); overflow: auto;
+  background: var(--color-surface-2); color: var(--color-text-primary); border: 1px solid var(--color-border); border-radius: 6px;
+  box-shadow: 0 6px 24px #000a; font-size: var(--font-size-sm);
+}
+.head { display: flex; align-items: center; }
+.head h2 { flex: 1; margin: 0; font-size: var(--font-size-md); }
+.close { width: 22px; height: 22px; border-radius: var(--radius-sm); font-size: 16px; line-height: 1; color: var(--color-text-secondary); }
+.close:hover { background: var(--color-surface-3); color: var(--color-text-primary); }
+.folder { display: flex; align-items: center; gap: var(--space-2); }
+.path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-label); font-family: var(--font-mono); font-size: var(--font-size-xs); }
+.status { display: flex; align-items: center; gap: 6px; color: var(--color-text-label); }
+.free { color: var(--color-text-secondary); font-size: var(--font-size-xs); }
+.list { max-height: 260px; overflow: auto; background: var(--color-well); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-sm); }
+.list table { width: 100%; border-collapse: collapse; }
+.list th { position: sticky; top: 0; padding: 4px 6px; text-align: left; font-weight: 500; font-size: var(--font-size-xs); color: var(--color-text-secondary); background: var(--color-surface-1); }
+.list td { padding: 3px 6px; border-top: 1px solid var(--color-border-subtle); color: var(--color-text-label); white-space: nowrap; font-size: var(--font-size-xs); }
+.list .num { text-align: right; }
+.long { display: block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-muted); font-family: system-ui, sans-serif; }
+.change { margin-left: 6px; padding: 0 4px; border-radius: 3px; font-family: system-ui, sans-serif; color: #1a1a1a; background: var(--color-warning); }
+.deleted td { color: var(--color-text-muted); }
+.none { text-align: center; color: var(--color-text-muted); white-space: normal !important; }
+.warn { margin: 0; color: var(--color-warning); line-height: 1.4; }
+.note { margin: 0; color: var(--color-text-secondary); line-height: 1.4; }
+.hint { margin: 0; color: var(--color-text-muted); line-height: 1.4; font-size: var(--font-size-xs); }
+.foot { display: flex; align-items: center; gap: var(--space-2); }
