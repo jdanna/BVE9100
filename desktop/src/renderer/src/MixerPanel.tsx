@@ -26,10 +26,12 @@ interface Props {
   settings: MixerSettings
   tapes: Record<string, Tape>
   onChange(change: (settings: MixerSettings) => MixerSettings): void
+  /** in a bar left of the editor's display: the patch bay over the faders */
+  docked?: boolean
 }
 
 /** The controls of the audio mixer. What each channel takes (the crosspoints) is up to the editor. */
-export default function MixerPanel({ state, settings, tapes, onChange }: Props): JSX.Element {
+export default function MixerPanel({ state, settings, tapes, onChange, docked }: Props): JSX.Element {
   const mixer = state.devices.find((d): d is Mixer => d.kind === 'mixer')
   const bars = useRef<(HTMLDivElement | null)[]>([])
 
@@ -68,7 +70,7 @@ export default function MixerPanel({ state, settings, tapes, onChange }: Props):
     !!mixer && [mixer.pgm, mixer.to].some((bus) => CROSSPOINT_PORTS[bus.src[channel]] === port)
 
   return (
-    <aside className={styles.panel} aria-label="Audio mixer">
+    <aside className={docked ? styles.docked : styles.panel} aria-label="Audio mixer">
       <div className={styles.bay}>
         <div className={ui.sectionHeader}>
           Patch bay

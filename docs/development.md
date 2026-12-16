@@ -156,9 +156,13 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
 * `src/shared/bars.ts` is AX2's picture and tone, drawn by the monitors (`barsPicture.ts`, `sound.ts`) and the export. On the tape it
   is a layer like any other, with a key of its own in place of a file.
 * `src/renderer/src/Viewers.tsx` shows the monitors in the main window or, through a portal, in one of their own, in a grid
-  or one at a time. `SwitcherPanel.tsx`, after Sony's DVS-2000, and `MixerPanel.tsx` are under them.
+  or one at a time. `SwitcherPanel.tsx`, after Sony's DVS-2000, is under them. `MixerPanel.tsx` is a bar left of the display,
+  over the keyboard: the patch bay on top, the faders under it. The app tells the page `bveView.left`, the bar's width. The
+  page keeps the screen right of it and tells the app `bveScreenArea`, the screen row's top and height, where the bar goes.
+  With no display, the mixer is under the switcher.
   Each monitor's picture box always has the frame's shape, 400:297 (about 4:3). Beside the display, `sideWidth()` in `App.tsx`
-  gives the column what the display and keyboard leave when they fill the window's height. `--pictures` is the height the
+  gives the column what the stage leaves: the mixer's bar and the display, with the keyboard under them, filling the
+  window's height. `--pictures` is the height the
   column leaves for the pictures. A picture is no taller than its share of it, so it gets narrower, still 4:3, in the middle
   of its cell. In their own window, or with no display, the monitors fill their cells, and the 4:3 frame sits in the middle
   of each cell.
