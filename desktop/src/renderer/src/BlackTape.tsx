@@ -3,16 +3,21 @@ import { relabel } from '@shared/tape'
 import { dayOf, fromTimecode, toTimecode } from '@shared/timecode'
 import styles from './Monitor.module.css'
 import { useRecordTape } from './recordTape'
+import { reelText } from './select'
 import ui from './ui.module.css'
 
-/** Puts a new tape in the recorder: black with timecode, of any length */
-export default function BlackTape({ editorDrop, onClose, onBlack }: { /** null: not known */ editorDrop: boolean | null; onClose(): void; onBlack(start: number, frames: number, df: boolean): void }): JSX.Element {
+/** Where the dialog keeps the last reel name given */
+const REEL_KEY = 'blackTape.reel'
+
+/** Puts a new tape in the recorder: black with timecode, of any length, and gives the recorder its reel name */
+export default function BlackTape({ editorDrop, onClose, onBlack }: { /** null: not known */ editorDrop: boolean | null; onClose(): void; onBlack(start: number, frames: number, df: boolean, reel: string): void }): JSX.Element {
   const { tape, unsaved } = useRecordTape()
   const [df, setDf] = useState(editorDrop ?? !!tape.df)
   const [again] = useState(() => relabel(tape, df))
   const dialog = useRef<HTMLDialogElement>(null)
   const [startText, setStart] = useState(toTimecode(again.start, df))
   const [lengthText, setLength] = useState(toTimecode(again.frames, df))
+  const [reel, setReel] = useState(() => localStorage.getItem(REEL_KEY) ?? '') // the last one given
   useEffect(() => dialog.current?.showModal(), [])
 
   const start = fromTimecode(startText, df)
@@ -27,10 +32,16 @@ export default function BlackTape({ editorDrop, onClose, onBlack }: { /** null: 
   }
   return (
     <dialog ref={dialog} className={styles.form} aria-label="Black tape" onClose={onClose}>
-      <form method="dialog" onSubmit={() => !problem && onBlack(start!, frames!, df)}>
+      <form method="dialog" onSubmit={() => {
+        if (problem) return
+        localStorage.setItem(REEL_KEY, reel)
+        onBlack(start!, frames!, df, reel)
+      }}>
         <h2>Black tape</h2>
         <label>Starts at<input className={ui.mono} value={startText} autoFocus onChange={(e) => setStart(e.target.value)} onBlur={() => start !== null && setStart(toTimecode(start, df))} /></label>
         <label>Duration<input className={ui.mono} value={lengthText} onChange={(e) => setLength(e.target.value)} onBlur={() => frames !== null && setLength(toTimecode(frames, df))} /></label>
+        <label>Reel<input className={ui.mono} value={reel} maxLength={6} placeholder="none" spellCheck={false} title="The recorder's reel name on the editor: up to 6 letters and digits. Empty: the reel stays as it is"
+          onChange={(e) => setReel(reelText(e.target.value))} /></label>
         <label>Timecode
           <select value={df ? 'df' : 'ndf'} onChange={(e) => change(e.target.value === 'df')}>
             <option value="df">Drop frame</option>

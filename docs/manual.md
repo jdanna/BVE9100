@@ -32,7 +32,7 @@ Everything is NTSC: 720x486, 29.97 frames a second, interlaced, lower field firs
 
   An interlaced HD video always gets a preview copy, with a picture for each field. On a busy computer the monitors can miss a picture now and then, and show the one before it. The export is always exact.
 
-**Black tape...** makes a tape for the recorder, black with timecode. Choose drop-frame or non-drop timecode to match the editor's own setting (INIT, MENU 1, FRAME CONTROL MODE). A capital D or N on the recorder's line means the two differ.
+**Black tape...** makes a tape for the recorder, black with timecode. Choose drop-frame or non-drop timecode to match the editor's own setting (INIT, MENU 1, FRAME CONTROL MODE). A capital D or N on the recorder's line means the two differ. **Reel** names the tape: up to 6 letters and digits, which the app gives the recorder on the editor, as REEL does. The dialog keeps the last name for the next tape. Leave it empty to keep the recorder's reel as it is.
 
 **Tape** shows what is on the tape, and **PGM** what would be recorded. The recorder's monitor changes by itself, as in an edit suite: to **Tape** while the recorder records, and back to **PGM** when the edit ends, after its post-roll. It also goes to **PGM** when you choose a source or the editor starts a preview. While the recorder records, **Tape** shows what goes on the tape: the program on the tracks it records, and the tape on the others. The two buttons, the recorder's transport and its tape strip still change it at any time. **Undo rec** takes the last recording off again.
 

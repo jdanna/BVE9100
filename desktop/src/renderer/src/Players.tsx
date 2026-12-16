@@ -9,7 +9,7 @@ import LiveSource from './LiveSource'
 import { platform } from './platform'
 import { reels, type Reel } from './reels'
 import Scrub from './Scrub'
-import { isSelected, nameReel, select, type Source } from './select'
+import { isSelected, nameReel, reelFor, select, type Source } from './select'
 import { sound } from './sound'
 import styles from './Monitor.module.css'
 import Transport from './Transport'
@@ -253,7 +253,7 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
   const load = (media: Media | null): void => {
     if (!media) return
     onTape({ key: media.key, name: media.name, start: FIRST_FRAME, tracks: media.tracks, fit: centerCut ? 'centercut' : 'letterbox' })
-    nameReel(latestState.current, role, media.name).catch(() => undefined)
+    nameReel(latestState.current, role, reelFor(media.name)).catch(() => undefined)
   }
   const choose = (from: Promise<Media | null>): void => {
     setError('')

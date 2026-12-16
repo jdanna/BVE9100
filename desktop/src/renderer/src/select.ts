@@ -20,14 +20,15 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
  * takes 6 characters. A capital letter's wire code types the letter there; a small letter's code is a function key (a
  * is P1), and so are most other characters (a space is ALL STOP), so only letters and digits go in.
  */
-export const reelFor = (name: string): string => name.replace(/\.[^.]*$/, '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+export const reelFor = (name: string): string => reelText(name.replace(/\.[^.]*$/, ''))
+/** What the REEL entry can take of some text: its letters and digits, in capitals, at most 6 */
+export const reelText = (text: string): string => text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
 
 /**
- * Gives a source the reel of the file loaded into it, as REEL ASIGN does on the editor: its source key, REEL, the
+ * Gives a source a reel (from reelFor or reelText), as REEL ASIGN does on the editor: its source key, REEL, the
  * characters, ENTER, RET, then the source key that was selected before. Not while a deck records or edits.
  */
-export async function nameReel(state: EmulatorState, source: Source, file: string): Promise<void> {
-  const reel = reelFor(file)
+export async function nameReel(state: EmulatorState, source: Source, reel: string): Promise<void> {
   const busy = state.devices.some((d) => d.kind === 'vtr' && (d.rec.now > 0 || d.edit?.active))
   if (!reel || !state.ready || busy) return
   const before = state.selected

@@ -7,7 +7,7 @@ import { recordTape, useRecordTape } from './recordTape'
 import { FRAME_HEIGHT, FRAME_WIDTH } from '@shared/frame'
 import { onScreen } from './frameCanvas'
 import { program } from './program'
-import { isSelected, select } from './select'
+import { isSelected, nameReel, select } from './select'
 import { tapePlayer } from './tapePlayer'
 import TapeStrip from './TapeStrip'
 import styles from './Monitor.module.css'
@@ -78,9 +78,10 @@ export default function Recorder({ state, blacking, onBlacking, send }: Props): 
           ))}
         </span>
       </div>
-      {blacking && <BlackTape editorDrop={state.dropFrame} onClose={() => onBlacking(false)} onBlack={(start, frames, df) => {
+      {blacking && <BlackTape editorDrop={state.dropFrame} onClose={() => onBlacking(false)} onBlack={(start, frames, df, reel) => {
         recordTape.black(start, frames, df)
         setShowing('tape')
+        nameReel(state, 'R', reel).catch(() => undefined)
         if (!recorder) return
         if (recorder.df !== undefined) send('A', `df ${Number(df)}`)
         send('A', `goto ${start}`)
