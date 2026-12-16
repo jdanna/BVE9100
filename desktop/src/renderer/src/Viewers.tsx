@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import type { Section, Settings, Viewer } from '@shared/types'
 import { platform } from './platform'
 import styles from './App.module.css'
-import ui from './ui.module.css'
 
 const VIEWERS: Viewer[] = ['R', 'P1', 'P2', 'P3']
 
@@ -76,6 +75,9 @@ export default function Viewers({ viewers, onChange, third, sections, tools, fil
   const contents = (
     <>
       <header>
+        {/* the recorder's tools over its monitor, on the left; the layout and the viewers shown on the right */}
+        {tools}
+        <span className={styles.viewerTools}>
         <span className={styles.layouts} role="group" aria-label="Layout">
           <button aria-pressed={single} title="One viewer" onClick={() => onChange({ ...viewers, single: true, pair: false })}>1</button>
           <button aria-pressed={!single && !!viewers.pair} title="A source monitor beside the recorder" onClick={() => onChange({ ...viewers, single: false, pair: true })}>1×2</button>
@@ -98,8 +100,6 @@ export default function Viewers({ viewers, onChange, third, sections, tools, fil
             ))}
           </span>
         )}
-        <span className={ui.spacer} />
-        {tools}
         {out ? (
           <button className={styles.dock} onClick={() => onChange({ ...viewers, out: false })}>Back to the main window</button>
         ) : (
@@ -107,6 +107,7 @@ export default function Viewers({ viewers, onChange, third, sections, tools, fil
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M7 1h4v4M11 1L6 6M5 2H1v9h9V7" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
           </button>
         )}
+        </span>
       </header>
       <main className={alone ? styles.one : pair ? styles.pair : styles.grid} data-showing={alone ? one : pair ? source : undefined} data-rows={alone || pair ? 1 : 2} data-bare={viewers.controls === false || undefined} data-fill={out || fill || undefined}>{children}</main>
     </>

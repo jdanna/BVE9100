@@ -12,8 +12,8 @@
    cell allows, in the cell's middle */
 /* no taller than the column leaves for the pictures (--pictures, App.tsx): half of it each in the grid, all of it and a row
    of controls alone; then narrower, still 4:3, in the cell's middle */
-[data-rows='2'] .picture { width: min(100%, max(120px, var(--pictures, 100vh) / 2 * 400 / 297)); }
-[data-rows='1'] .picture { width: min(100%, max(120px, var(--pictures, 100vh) * 400 / 297)); }
+[data-rows='2'] .picture { width: min(100%, max(120px, (var(--pictures, 100vh) - var(--bar-extra, 0px)) / 2 * 400 / 297)); }
+[data-rows='1'] .picture { width: min(100%, max(120px, (var(--pictures, 100vh) - var(--bar-extra, 0px)) * 400 / 297)); }
 /* Controls off: only the pictures */
 [data-bare] .monitor { padding: 3px; gap: 0; }
 [data-bare] .monitor > :not(.picture) { display: none; }

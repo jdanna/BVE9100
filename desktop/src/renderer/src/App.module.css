@@ -65,8 +65,12 @@
 .viewers { flex: none; display: flex; flex-direction: column; background: var(--color-bg); }
 .viewersOut { composes: viewers; height: 100vh; } /* in their own window */
 .viewersFill { composes: viewers; flex: 1 0 400px; } /* with no display beside them */
-.viewers header { display: flex; align-items: center; gap: 6px; flex-shrink: 0; height: 34px; padding: 0 6px; background: var(--color-surface-1); border-bottom: 1px solid var(--color-border); }
+.viewers header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; flex-shrink: 0; min-height: 34px; padding: 4px 6px; background: var(--color-surface-1); border-bottom: 1px solid var(--color-border); }
 .viewers .layouts { margin: 0; }
+/* the layout, Controls, the viewers shown and the pop-out: on the right, also when the bar takes two lines */
+.viewerTools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 6px; margin-left: auto; }
+/* a narrow column: the bar takes two lines, and the monitors leave room for the second (Monitor.module.css) */
+@container (max-width: 640px) { .viewers { --bar-extra: 30px; } }
 .popOut { display: flex; padding: 5px; border-radius: var(--radius-sm); color: var(--color-text-secondary); }
 .popOut:hover { background: var(--color-surface-3); color: var(--color-text-primary); }
 .dock { padding: 3px 10px; border-radius: var(--radius-sm); font-size: var(--font-size-xs); color: var(--color-text-secondary); }
