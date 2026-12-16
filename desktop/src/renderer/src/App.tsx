@@ -225,10 +225,10 @@ export default function App(): JSX.Element | null {
   })
   useEffect(() => api.onTapeCommand((command) => tapeCommand.current(command)), [])
 
-  // A click outside the emulator's page takes the keyboard from the editor: give it back, unless a field wants it
+  // A click outside the emulator's page takes the keyboard from the editor: give it back, unless a field or the File menu wants it
   useEffect(() => {
     const giveBack = (event: MouseEvent): void => {
-      if (!(event.target as HTMLElement).closest('input:not([type=range]), select, dialog')) frame.current?.contentWindow?.focus()
+      if (!(event.target as HTMLElement).closest('input:not([type=range]), select, dialog, [aria-haspopup=menu]')) frame.current?.contentWindow?.focus()
     }
     const ignore = (event: DragEvent): void => event.preventDefault() // a file dropped beside a player
     document.addEventListener('click', giveBack)
