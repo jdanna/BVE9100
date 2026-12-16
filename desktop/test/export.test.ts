@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Export } from '../src/main/exporter'
+import { parseRate, pictureFor, ratePlan, slotsAt } from '../src/shared/rate'
 import { newTape } from '../src/shared/tape'
 import type { ExportOptions, RecordTape, Tape, TapedRecording } from '../src/shared/types'
 
@@ -92,8 +93,8 @@ try {
   // where sources go in the 720x486 frame (src/shared/frame.ts), and NTSC fields that stay apart
   const frameOf = (path: string, n: number): Buffer => run('-i', path, '-vf', `select=eq(n\\,${n}),format=yuv422p10le`, '-frames:v', '1', '-f', 'rawvideo', '-')
   const Y = (raw: Buffer, x: number, y: number): number => raw.readUInt16LE((y * 720 + x) * 2) - 64
-  const alone = async (name: string, media: Tape, frames = 6): Promise<string> => {
-    const one: RecordTape = { ...newTape(), recordings: [at(rec(0, frames, { tracks: 0x04, decks: [{ port: 'B', at: 0, frame: 0, speed: 1, edit: true }], media: { B: media } }))] }
+  const alone = async (name: string, media: Tape, frames = 6, from = 0): Promise<string> => {
+    const one: RecordTape = { ...newTape(), recordings: [at(rec(0, frames, { tracks: 0x04, decks: [{ port: 'B', at: 0, frame: from, speed: 1, edit: true }], media: { B: media } }))] }
     const path = join(dir, name)
     await new Export(one, { format: 'prores', range: 'recorded' }, path, () => undefined).run()
     return path
@@ -131,6 +132,85 @@ try {
     }
   }
   console.log('export, NTSC 720x486 and 720x480 (4 lines down) line for line, fields kept: ok')
+
+  // frame rates (src/shared/rate.ts): sources whose picture n is luma 64+4n, 320x240 so that they fill the frame. Each field of
+  // the export shows the picture its rule gives; the lower field is the odd lines from 0, the upper field the even lines.
+  const counter = (name: string, rate: string, seconds: number, more: string[] = [], filter = ''): string => {
+    const path = join(dir, name)
+    run('-f', 'lavfi', '-i', `color=s=320x240:r=${rate}:d=${seconds},format=yuv422p10le,geq=lum=64+4*N:cb=512:cr=512,setsar=1${filter}`, ...more, '-c:v', 'ffv1', '-g', '1', path)
+    return path
+  }
+  const fieldsOf = (path: string, frames: number): [number, number][] => {
+    const raw = run('-i', path, '-vf', 'format=yuv422p10le,crop=2:2:360:242,extractplanes=y', '-f', 'rawvideo', '-')
+    assert.equal(raw.length, frames * 8, `${path}: ${raw.length / 8} frames, not ${frames}`)
+    // the crop's lines 242 (upper field) and 243 (lower field); as picture numbers
+    return Array.from({ length: frames }, (_, n) => [raw.readUInt16LE(n * 8 + 4), raw.readUInt16LE(n * 8)].map((v) => (v - 64) / 4) as [number, number])
+  }
+  const cadence = async (name: string, rate: string, seconds: number, frames: number, wanted: (n: number) => [number, number], more: string[] = [], filter = '', by = 0.3, from = 0): Promise<[number, number][]> => {
+    const source = join(dir, `${name.replace(/@.*/, '')}.mkv`)
+    const out = await alone(`${name}.mov`, { key: existsSync(source) ? source : counter(`${name}.mkv`, rate, seconds, more, filter), name, start: 0 }, frames, from)
+    const got = fieldsOf(out, frames)
+    got.forEach(([lower, upper], n) => {
+      const [a, b] = wanted(n)
+      near(`${name} frame ${n}, lower field`, lower, a, by)
+      near(`${name} frame ${n}, upper field`, upper, b, by)
+      worst[name] = Math.max(worst[name] ?? 0, Math.abs(lower - a), Math.abs(upper - b))
+    })
+    return got
+  }
+  const worst: Record<string, number> = {} // pictures off, at most
+  const plan = (rate: string, interlaced = false) => ratePlan({ rate, avg: rate, interlaced })
+  const byRule = (rate: string, n: number, interlaced = false, per = 1): [number, number] => slotsAt(plan(rate, interlaced), n + 0.5, 1).map((s) => Math.floor(s / per)) as [number, number]
+  // 59.94p: a picture for each field
+  await cadence('p5994', '60000/1001', 2, 20, (n) => [2 * n, 2 * n + 1])
+  // 23.976p: 2:3 pulldown, AA BB BC CD DD
+  const pulled = await cadence('p23976', '24000/1001', 2, 30, (n) => [[0, 0], [1, 1], [1, 2], [2, 3], [3, 3]][n % 5].map((s) => s + 4 * Math.floor(n / 5)) as [number, number])
+  assert.deepEqual(pulled.slice(0, 5).map((f) => f.map(Math.round)), [[0, 0], [1, 1], [1, 2], [2, 3], [3, 3]])
+  // 24p: the same, 0.1 % slow; 30p: both fields from one picture, 0.1 % slow
+  await cadence('p24', '24', 2, 30, (n) => byRule('24', n))
+  await cadence('p30', '30', 1, 30, (n) => [n, n])
+  // 25p: 50 fields a second, one in about six shown twice; the two fields of a picture are one moment
+  await cadence('p25', '25', 2, 40, (n) => byRule('25', n, false, 2))
+  // 50i: its own fields in order (made pictures of their own by yadif), one in about six shown twice. Field n of the source
+  // is picture n of a 50p counter.
+  await cadence('i50', '50', 2, 40, (n) => byRule('25', n, true), ['-field_order', 'tt'], ',tinterlace=mode=interleave_top,setfield=tff', 1)
+  await cadence('p60', '60', 1, 20, (n) => [2 * n, 2 * n + 1])
+  // other rates by time: the picture the renderer would pick (pictureFor) is the one the export shows. Matroska keeps times
+  // to the millisecond.
+  for (const [name, rate] of [['p15', '15'], ['p48', '48']]) {
+    const times = Array.from({ length: 60 }, (_, k) => Math.round((k / Number(rate)) * 1000) / 1000)
+    await cadence(name, rate, 2, 25, (n) => byRule(rate, n).map((slot) => pictureFor(plan(rate), slot, times)) as [number, number])
+  }
+  // from the middle of a file: the reader starts there, and the cadence goes on from the file's first picture
+  for (const [name, rate] of [['p23976', '24000/1001'], ['p5994', '60000/1001'], ['p25', '25'], ['p48', '48']]) {
+    const times = Array.from({ length: 120 }, (_, k) => Math.round((k / parseRate(rate)) * 1000) / 1000)
+    const picture = (slot: number): number => (plan(rate).cadence === 'nearest' ? pictureFor(plan(rate), slot, times) : plan(rate).cadence === 'pal' && rate === '25' ? Math.floor(slot / 2) : slot)
+    await cadence(`${name}@37`, rate, 0, 12, (n) => slotsAt(plan(rate), 37 + n + 0.5, 1).map(picture) as [number, number], [], '', 0.3, 37)
+  }
+  console.log(`export, frame rates into fields (most off, in pictures: ${Object.entries(worst).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ')}): ok`)
+
+  // 24p with sound, 0.1 % slow: a white picture and a click at the start of each second of the file. On the tape a second of
+  // the file is 1.001 s: 30 frames, 48048 samples. The sound is as much longer and still in sync at the end.
+  {
+    const path = join(dir, 'p24s.mov')
+    run('-f', 'lavfi', '-i', 'color=s=320x240:r=24:d=10,format=yuv422p10le,geq=lum=if(mod(N\\,24)\\,200\\,900):cb=512:cr=512,setsar=1',
+      '-f', 'lavfi', '-i', 'aevalsrc=if(lt(mod(n\\,48000)\\,48)\\,0.9\\,0):s=48000:d=10', '-c:v', 'ffv1', '-g', '1', '-c:a', 'pcm_f32le', path)
+    const frames = 300
+    const one: RecordTape = { ...newTape(), recordings: [at(rec(0, frames, { decks: [{ port: 'B', at: 0, frame: 0, speed: 1, edit: true }], media: { B: { key: path, name: 'p24s', start: 0 } } }))] }
+    const out = join(dir, 'p24s-out.mov')
+    await new Export(one, { format: 'prores', range: 'recorded' }, out, () => undefined).run()
+    const raw = run('-i', out, '-vf', 'format=yuv422p10le,crop=2:2:360:242,extractplanes=y', '-f', 'rawvideo', '-')
+    const white = Array.from({ length: frames }, (_, n) => n).filter((n) => raw.readUInt16LE(n * 8) > 600 && raw.readUInt16LE(n * 8 + 4) > 600)
+    assert.deepEqual(white, Array.from({ length: 10 }, (_, k) => 30 * k))
+    const sound = run('-i', out, '-map', '0:a:0', '-f', 'f32le', '-')
+    assert.equal(sound.length / 4, Math.round(frames * PER_FRAME)) // 480480: 0.1 % more than the file's 480000
+    const clicks: number[] = []
+    // the first click is in the 5 ms the sound fades in with
+    for (let n = 1000; n < sound.length / 4; n++) if (sound.readFloatLE(n * 4) > 0.3 && (!clicks.length || n - clicks.at(-1)! > 1000)) clicks.push(n)
+    assert.equal(clicks.length, 9)
+    clicks.forEach((n, k) => near(`click ${k + 1}: sample`, n, 30 * (k + 1) * PER_FRAME, 3))
+    console.log(`export, 24p 0.1 % slow: white pictures on frames ${white.join(' ')}, clicks ${clicks.map((n, k) => n - Math.round(30 * (k + 1) * PER_FRAME)).join(' ')} samples from their frames, ${sound.length / 4} samples: ok`)
+  }
 
   const mp4 = await make2('t.mp4', { format: 'h264', range: 'tape' })
   const whole = luma(mp4)
@@ -197,7 +277,7 @@ try {
 
   const stopped = new Export(tape, { format: 'prores', range: 'tape' }, join(dir, 'x.mov'), () => stopped.cancel())
   assert.equal(await stopped.run(), false)
-  assert.deepEqual(readdirSync(dir).filter((name) => !/^(wide|43|ntsc|lb|cc)/.test(name)).sort(), ['b.mov', 'c.mov', 't.mov', 't.mp4'])
+  assert.deepEqual(readdirSync(dir).filter((name) => !/^(wide|43|ntsc|lb|cc|p\d|i\d)/.test(name)).sort(), ['b.mov', 'c.mov', 't.mov', 't.mp4'])
   rmSync(c.key)
   await assert.rejects(new Export(tape, { format: 'prores', range: 'recorded' }, join(dir, 'y.mov'), () => undefined).run(), /Not found: c\.mov/)
   assert(!existsSync(join(dir, 'y.mov')))

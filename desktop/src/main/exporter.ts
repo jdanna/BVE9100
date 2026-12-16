@@ -5,22 +5,25 @@ import type { Readable, Writable } from 'stream'
 import { BAR_PARTS, BARS, TONE_HZ, TONE_PEAK } from '@shared/bars'
 import { conform, FRAME_HEIGHT, FRAME_WIDTH, type Fit } from '@shared/frame'
 import { CHANNELS, stereoSide } from '@shared/mix'
+import { FRAME_PLAN, slotLength, slotsAt, slotTime, type RatePlan } from '@shared/rate'
 import { TapeMap, type KeyLayer, type Layer, type Send } from '@shared/tape'
 import { toTimecode } from '@shared/timecode'
-import type { ExportOptions, RecordTape } from '@shared/types'
-import { failure, findTool, probe, trackFilter, type Probe } from './ffmpeg'
+import type { ExportOptions, RecordTape, Tape } from '@shared/types'
+import { failure, findTool, planOf, probe, trackFilter, type Probe } from './ffmpeg'
 
 // Makes a file of the record tape. The pictures are decoded from the original media, put together here by the same rules
 // as in playback (src/shared/tape.ts) and encoded once; so is the sound, to the sample. The picture is the app's frame
 // (src/shared/frame.ts): NTSC 720x486, 29.97 interlaced, lower field first, colours by SMPTE 170M. NTSC files and the
-// MAXINE!'s keys go in line for line, so their fields stay as they were; every other source is made whole frames first,
-// so both its fields come from the same moment.
+// MAXINE!'s keys go in line for line, so their fields stay as they were. For other sources, the file's frame rate decides
+// which of its pictures each field shows (src/shared/rate.ts): 59.94p gives each field its own picture, 23.976p is pulled
+// down 2:3, 24, 30 and 60 play 0.1 % slow with their sound, PAL repeats one field in about six.
 
 const RATE = 48000
 const PER_FRAME = (RATE * 1001) / 30000 // samples in a frame
 const FADE = 240 // samples; a cut in the sound is a 5 ms crossfade, as a digital recorder makes it
 const SKIP = 90 // frames a reader reads past rather than starting again
 const IDLE = 60 // frames after which a reader that is not needed is closed
+const KEPT = 4 // pictures a reader keeps, for the two fields of a frame
 const BLACK = [64, 512] // luma, chroma: 10 bits
 
 const sampleAt = (frame: number): number => Math.round(frame * PER_FRAME)
@@ -187,16 +190,28 @@ export class Export {
   private async pictures(map: TapeMap, from: number, to: number, out: Writable): Promise<void> {
     const [luma, size] = [this.width * this.height, this.width * this.height * 2]
     const black = new Uint16Array(size).fill(BLACK[0], 0, luma).fill(BLACK[1], luma)
+    const blackKey = new Uint16Array(luma)
     const bytes = (samples: Uint16Array): Buffer => Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)
     const readers: PictureReader[] = []
-    const read = async ({ media, frame }: KeyLayer, part: Part, at: number): Promise<Uint16Array | null> => {
-      const wanted = Math.floor(frame + 0.001)
-      const info = this.probes.get(media.key)
-      if (wanted < 0 || !info?.video) return null
-      let reader = readers.find((r) => r.path === media.key && r.part === part && r.usedAt < at && wanted >= r.at && wanted <= r.at + SKIP)
-      if (!reader) readers.push((reader = new PictureReader(media.key, part, info, media.fit ?? 'letterbox', wanted, (args) => this.reader(args))))
+    /** A picture of a file, by its slot (shared/rate.ts). `own`: the reader of the frame's other field, tried first. */
+    const slot = async (media: Tape, part: Part, plan: RatePlan, info: Probe, wanted: number, at: number, own?: PictureReader): Promise<[Uint16Array | null, PictureReader | undefined]> => {
+      if (wanted < 0) return [null, own]
+      let reader = own?.can(wanted) ? own : readers.find((r) => r.path === media.key && r.part === part && r.usedAt < at && r.can(wanted))
+      if (!reader) readers.push((reader = new PictureReader(media.key, part, info, media.fit ?? 'letterbox', plan, wanted, (args) => this.reader(args))))
       reader.usedAt = at
-      return reader.read(wanted)
+      return [await reader.read(wanted), reader]
+    }
+    /** The frame of a layer: its two fields from the pictures the file's plan gives them, woven when they differ */
+    const read = async ({ media, frame, speed }: KeyLayer, part: Part, at: number): Promise<Uint16Array | null> => {
+      const info = this.probes.get(media.key)
+      if (!info?.video) return null
+      // the MAXINE!'s keys are the frame already
+      const plan = part === 'picture' ? planOf(info) : FRAME_PLAN
+      const [lower, upper] = slotsAt(plan, frame, speed)
+      const [first, reader] = await slot(media, part, plan, info, lower, at)
+      if (upper === lower) return first
+      const [second] = await slot(media, part, plan, info, upper, at, reader)
+      return first || second ? weave(first, second, part === 'key' ? blackKey : black) : null
     }
     let bars: Uint16Array | undefined
     const picture = async (layer: Layer, at: number): Promise<Uint16Array> =>
@@ -310,37 +325,44 @@ type Start = (args: string[]) => ChildProcess
 type Part = 'picture' | 'fill' | 'key'
 
 /**
- * Frames of a file from a place onwards, at tape speed, in the frame where conform() puts them. An NTSC picture keeps its
- * lines and its fields; so do the MAXINE!'s keys, which are the frame already. Other interlaced pictures are made whole
- * frames before they are scaled.
+ * Pictures of a file from a slot onwards (shared/rate.ts): the file's pictures as a steady stream at its plan's slot rate,
+ * by their timestamps, each in the frame where conform() puts it. An NTSC picture keeps its lines and its fields; so do the
+ * MAXINE!'s keys, which are the frame already. The fields of other interlaced pictures are made pictures of their own first
+ * (yadif, a picture for each field), so that each field of the frame can show its own moment.
  */
 class PictureReader {
-  at: number // frame read last, or the first
+  at: number // slot read last, or the first
   usedAt = -Infinity
   private child: ChildProcess
   private pieces: Pieces
-  private last: Uint16Array | null = null
+  private kept = new Map<number, Uint16Array | null>() // the last slots read
   private next: number
+  private skip: number
   private width = FRAME_WIDTH
   private height = FRAME_HEIGHT
-  constructor(readonly path: string, readonly part: Part, info: Probe, fit: Fit, first: number, start: Start) {
+  constructor(readonly path: string, readonly part: Part, info: Probe, fit: Fit, plan: RatePlan, first: number, start: Start) {
     this.at = this.next = first
-    const time = first / (30000 / 1001)
+    this.skip = Math.ceil((SKIP * slotLength(FRAME_PLAN)) / slotLength(plan))
+    const time = slotTime(plan, first)
     const before = Math.max(0, time - 0.5)
     const video = info.video!
+    // each picture goes to the slot nearest its time, then each slot shows the last picture before its middle. In the
+    // slots' own time base the fps filter rounds the same wherever it starts.
+    const slots = `settb=${plan.slots[1]}/${plan.slots[0]},fps=${plan.slots.join('/')}:start_time=${time.toFixed(6)}`
     const filters = [`setpts=PTS-${info.begins}/TB`]
     if (part === 'picture') {
       const { crop, to, native } = conform(video, fit)
       // files often do not say how their colours are coded; then it goes by their size
       const colours = ['unknown', 'unspecified', 'reserved'].includes(video.matrix) ? `:in_color_matrix=${video.height >= 720 ? 'bt709' : 'bt601'}` : ''
-      if (!native) filters.push('yadif=deint=interlaced')
-      filters.push(`fps=30000/1001:start_time=${time.toFixed(6)}`)
+      if (plan.split) filters.push('yadif=mode=send_field:deint=interlaced')
+      filters.push(slots)
       if (crop.x || crop.y || crop.w !== video.width || crop.h !== video.height) filters.push(`crop=${crop.w}:${crop.h}:${crop.x}:${crop.y}:exact=1`)
-      filters.push(native ? `scale=interl=${video.height % 4 ? 0 : 1}${colours}:out_color_matrix=bt601:out_range=tv` : `scale=w=${to.w}:h=${to.h}:flags=bicubic${colours}:out_color_matrix=bt601:out_range=tv`)
+      // an NTSC picture of 29.97 frames is scaled (to 4:2:2) field by field
+      filters.push(native ? `scale=interl=${video.height % 4 || plan.cadence !== 'frame' ? 0 : 1}${colours}:out_color_matrix=bt601:out_range=tv` : `scale=w=${to.w}:h=${to.h}:flags=bicubic${colours}:out_color_matrix=bt601:out_range=tv`)
       filters.push('format=yuv422p10le', `pad=${this.width}:${this.height}:${to.x}:${to.y}`)
     } else {
       // the key's fill, already multiplied by the key, or the key itself as grey
-      filters.push('format=gbrap', part === 'key' ? 'alphaextract' : 'format=gbrp', `fps=30000/1001:start_time=${time.toFixed(6)}`)
+      filters.push('format=gbrap', part === 'key' ? 'alphaextract' : 'format=gbrp', slots)
       if (part === 'fill') filters.push('scale=out_color_matrix=bt601:out_range=tv')
       filters.push(`format=${part === 'key' ? 'gray10le' : 'yuv422p10le'}`)
     }
@@ -350,21 +372,43 @@ class PictureReader {
     ])
     this.pieces = new Pieces(this.child.stdout!)
   }
+  /** Whether it has this slot, or can read on to it */
+  can(slot: number): boolean {
+    return this.kept.has(slot) || (slot >= this.next && slot <= this.at + this.skip)
+  }
   /** null past the end of the file */
-  async read(frame: number): Promise<Uint16Array | null> {
+  async read(slot: number): Promise<Uint16Array | null> {
     const bytes = this.width * this.height * (this.part === 'key' ? 2 : 4)
-    while (this.next <= frame) {
+    let last: Uint16Array | null = null
+    if (this.kept.has(slot)) last = this.kept.get(slot)!
+    while (this.next <= slot) {
       const data = await this.pieces.read(bytes)
-      this.next++
-      this.last = data.length === bytes ? new Uint16Array(data.buffer, data.byteOffset, bytes / 2) : null
-      if (!this.last) this.next = Infinity
+      last = data.length === bytes ? new Uint16Array(data.buffer, data.byteOffset, bytes / 2) : null
+      this.kept.set(this.next, last)
+      if (this.kept.size > KEPT) this.kept.delete(this.kept.keys().next().value!)
+      this.next = last ? this.next + 1 : Infinity
     }
-    this.at = frame
-    return this.last
+    this.at = Math.max(this.at, slot)
+    return last
   }
   close(): void {
     this.child.kill('SIGKILL')
   }
+}
+
+/**
+ * One frame of two pictures: the lower field (the odd lines from 0, first) from `lower`, the upper field (the even lines)
+ * from `upper`; black where one is missing. The planes are those of yuv422p10le, or one plane of grey for a key: each has
+ * 486 lines, so a line of each plane belongs to the same field.
+ */
+function weave(lower: Uint16Array | null, upper: Uint16Array | null, black: Uint16Array): Uint16Array {
+  const out = new Uint16Array(black.length)
+  const lineLength = black.length / FRAME_HEIGHT === FRAME_WIDTH ? [FRAME_WIDTH] : [FRAME_WIDTH, FRAME_WIDTH / 2, FRAME_WIDTH / 2]
+  let start = 0
+  for (const length of lineLength) {
+    for (let line = 0; line < FRAME_HEIGHT; line++, start += length) out.set(((line % 2 ? lower : upper) ?? black).subarray(start, start + length), start)
+  }
+  return out
 }
 
 /** The bars in the frame, as the export wants them: luma, then the two colours at half the width; by BT.601 */
@@ -396,20 +440,29 @@ class Tone implements Sound {
   close(): void {}
 }
 
-/** The four tracks of a file, along with the tape */
+/**
+ * The four tracks of a file, along with the tape. A file played 0.1 % slow (24, 30 and 60 frames a second, shared/rate.ts)
+ * has its sound slowed as much, as a tape's pull-down does: resampled to 48048 a second, which then play at 48000.
+ */
 class SoundReader implements Sound {
   private child: ChildProcess | null = null
   private pieces: Pieces | null = null
-  constructor(private path: string, private info: Probe, private lead: number, private start: Start) {}
+  /** samples of the tape in a second of the file */
+  private perSecond: number
+  constructor(private path: string, private info: Probe, private lead: number, private start: Start) {
+    this.perSecond = Math.round(RATE / planOf(info).speed)
+  }
   async read(first: number, count: number): Promise<Float32Array> {
     const samples = new Float32Array(count * CHANNELS)
     const at = first + this.lead
     const missing = Math.min(count, Math.max(0, -at)) // before the beginning of the file
     if (missing === count) return samples
     if (!this.child) {
+      const { perSecond } = this
       const from = at + missing
-      const filter = `${trackFilter(this.info.audio!, true)};[a]aresample=${RATE}:async=1:first_pts=0,atrim=start_sample=${from % RATE}[out]`
-      this.child = this.start([...(from >= RATE ? ['-ss', String(Math.floor(from / RATE))] : []), '-i', this.path, '-filter_complex', filter, '-map', '[out]', '-f', 'f32le', 'pipe:1'])
+      const slow = perSecond === RATE ? '' : `,asetrate=${RATE}`
+      const filter = `${trackFilter(this.info.audio!, true)};[a]aresample=${perSecond}:async=1:first_pts=0${slow},atrim=start_sample=${from % perSecond}[out]`
+      this.child = this.start([...(from >= perSecond ? ['-ss', String(Math.floor(from / perSecond))] : []), '-i', this.path, '-filter_complex', filter, '-map', '[out]', '-f', 'f32le', 'pipe:1'])
       this.pieces = new Pieces(this.child.stdout!)
     }
     const data = await this.pieces!.read((count - missing) * CHANNELS * 4)
