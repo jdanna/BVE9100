@@ -17,6 +17,7 @@ import ui from './ui.module.css'
 
 const PLAYERS: [string, Viewer & Source][] = [['B', 'P1'], ['C', 'P2'], ['D', 'P3']]
 const FIRST_FRAME = 3600 * 30 // 01:00:00:00, where the emulator's decks start
+const MARGIN = 10 * 30 // how far a deck goes past either end of its file: 10 s
 const message = (err: unknown): string => (err as Error).message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
 
 interface Props {
@@ -230,6 +231,20 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
     threaded.current = what
     if (offTape) send(`goto ${start}`)
   }, [state.ready, key, start, length, offTape, parked])
+
+  // The ends of the deck's tape, 10 s before the file's first picture and after its last: further out, the editor would
+  // cue and mark where there is no picture. The emulator holds the deck there (`limits`, docs/development.md)
+  const limits = key && length ? `limits ${Math.max(0, start - MARGIN)} ${start + length + MARGIN}` : 'limits off'
+  const limited = useRef('')
+  useEffect(() => {
+    if (!state.ready || !deck) {
+      limited.current = ''
+      return
+    }
+    if (limited.current === limits) return
+    limited.current = limits
+    send(limits)
+  }, [state.ready, !!deck, limits])
 
   const load = (media: Media | null): void => {
     if (media) onTape({ key: media.key, name: media.name, start: FIRST_FRAME, tracks: media.tracks, fit: centerCut ? 'centercut' : 'letterbox' })
