@@ -147,8 +147,8 @@ button and menu item are not there). An exact export needs each source's frames 
 which in a browser means a WebCodecs demuxer and decoder for each container, and the audio of every file. That is a
 large piece of work for a later version.
 
-The web version replaces the earlier editor-only page (`web/web.js`). That page is the interface with every section
-but the display and keyboard turned off, which is how a phone starts.
+The web version replaces the earlier editor-only page (`web/web.js`). The interface shows what that page showed when
+only Display and Keyboard are on, and a phone starts that way. Its phone layout is in the editor's page, so it stays.
 
 `npm run test:web` (`scripts/headless/web-boot.mjs`) checks the landing page, the boot and its speed, the editor's
 page in the frame, the save to IndexedDB, a video dropped on P1 (`scripts/headless/media/clip.mp4`) that plays with its
