@@ -286,7 +286,9 @@ void Machine::hle_xpt_defaults() {
 bool Machine::editor_drop() { return bus.read8(0x00806033) == 1; }
 
 // The same for the audio mixer: its port becomes MIXER1, R and P1-P3 get the audio crosspoints 1-4 (audio EFF of the
-// records, R's at 0x00806089) and AX2 gets 9, as on the switcher (the desktop app has bars and tone there), and PVW MODE / MON SEL of its control modes (MIXER LOCAL, CTRL MODE) are set to LINE, as
+// records, R's at 0x00806089), AX1 gets 8, AX2 9 and BLK 10, as on the switcher (the desktop app has bars and tone on 9;
+// 8 and 10 are silent there). A source with no audio crosspoint (FF) leaves the mixer as it was: AX1 after AX2 kept the
+// tone. PVW MODE / MON SEL of its control modes (MIXER LOCAL, CTRL MODE) are set to LINE, as
 // the editor otherwise sends crosspoint FF for every channel. The records' fifth bytes are another table: the device on
 // each port (0x00806088 for A; 01 VTR, 14 switcher, 11 MIXER1, 30 MIXER2, FF nothing). What has been set by hand is
 // kept, except the control modes, which the editor forgets at every boot.
@@ -299,7 +301,8 @@ void Machine::hle_mixer_defaults() {
     for (int i = 0; i < 28; i++) if (bus.read8(assigned + 5 * i) == 0x11) have = true;
     if (!have && bus.read8(assigned + 5 * port) == 0xFF) { bus.write8(assigned + 5 * port, 0x11); LOGI("HLE: port %c assigned to MIXER1\n", 'A' + port); }
     for (int i = 0; i < 4; i++) if (bus.read8(sources + 5 * i + 2) == 0xFF) bus.write8(sources + 5 * i + 2, (uint8_t)(i + 1));
-    if (bus.read8(0x0080615D) == 0xFF) bus.write8(0x0080615D, 9);
+    for (auto [pa, xpt] : {std::pair<uint32_t, uint8_t>{0x00806158, 8}, {0x0080615D, 9}, {0x00806162, 10}})   // AX1, AX2, BLK
+        if (bus.read8(pa) == 0xFF) bus.write8(pa, xpt);
     auto xl = [&](uint32_t la) { return pmmu_translate_addr(la & ~0x3FFu) + (la & 0x3FF); };
     bus.write8(xl(0xD0079CEC), 3); bus.write8(xl(0xD0079CED), 1);
 }
