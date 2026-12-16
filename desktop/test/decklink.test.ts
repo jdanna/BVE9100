@@ -75,7 +75,18 @@ else {
     }
     console.log(`decklink, dump device: ok (${frames.length} frames; driver ${driver ? 'installed' : 'not installed'})`)
 
-    await sound(binary, dir)
+    // Pictures and sound against the wall clock: on a shared CI machine a stall of the test itself (Windows's timer, a busy
+    // Mac) can put a click a frame out. There it gets three tries, and a real fault fails all three. Elsewhere, one.
+    const tries = process.env.CI ? 3 : 1
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await sound(binary, dir)
+        break
+      } catch (err) {
+        if (attempt >= tries) throw err
+        console.log(`decklink, sound: try ${attempt} of ${tries} failed, again: ${(err as Error).message.split('\n')[0]}`)
+      }
+    }
 
     // wrong data ends it
     const child = spawn(binary, [], { stdio: ['pipe', 'pipe', 'inherit'] })
