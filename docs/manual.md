@@ -4,6 +4,8 @@
 
 Load a video on P1, P2 or P3. The timecode under a player is that of its first picture. Change it to match your source.
 
+A deck with a video goes no further than 10 seconds before the video's first picture and 10 seconds after its last, as a tape has two ends. Play, FF, REW and the search dial stop there, and GO TO and a cue to a point further out go to that end. An edit whose pre-roll would start before it has a shorter pre-roll, and the deck still reaches its in point on time. A deck that runs past the end in an edit shows the last picture until the edit ends. The recorder R has no such ends.
+
 Everything is NTSC: 720x486, 29.97 frames a second, interlaced, lower field first. All monitors show that frame at 4:3. A video keeps its true shape, also when its pixels are square, as in HD.
 
 - **Drag the divider** between the editor and the monitors to give either more width. Double-click it to give the editor its largest size again. The monitors size themselves to the height they have. The divider stops where the monitors can grow no more.
@@ -194,11 +196,12 @@ curl -d "pgm 3" http://127.0.0.1:8090/devices/E                 # put P2 on the 
 | Port | Device | Commands |
 |---|---|---|
 | A | R | `play`, `stop`, `still`, `ff`, `rew`, `rec`, `cue FRAME`, `goto FRAME`, `eject`, `load` |
-| B, C, D | P1, P2, P3 | The same |
+| B, C, D | P1, P2, P3 | The same, and `limits FIRST LAST`, `limits off` |
 | E | Switcher | `pgm N`, `pst N`, `cut`, `auto FRAMES`, `trans cut`, `trans mix`, `trans wipe`, `rate FRAMES`, `key 1`, `key 0`, `dsk 1`, `dsk 0` |
 | F | Audio mixer | `fader TRACK DB`, `mute TRACK 1`, `mute TRACK 0` |
 
 - `cue` winds the tape there, and `goto` jumps. Positions are frame counts from 00:00:00:00. 01:00:00:00 is frame 108000 in non-drop timecode and 107892 in drop-frame.
+- `limits` gives the tape two ends, as frame counts. The desktop app sets them for each player with a video.
 - `pst` is the PVW bus. `key` puts the key of M/E 1 on or takes it off. `dsk` is **KEY ON**.
 - Crosspoints are 1 for R, 2-4 for P1-P3, 8 for AX1, 9 for AX2 and 10 for black.
 - A fader at -90 is off. The desktop app's own faders don't move with remote changes.
