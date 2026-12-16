@@ -145,6 +145,42 @@ A1 and A3 play on the left loudspeaker, A2 and A4 on the right. Two channels on 
 
 Press **JOG**, **SHTL** or **DMC**, then drag the dial or scroll over it. In shuttle, the further you drag, the faster the deck winds. The dial stays with its deck when you select another one. Press JOG or SHTL again to take it along, as on the real machine.
 
+## Speed Editor
+
+The desktop app uses a Blackmagic DaVinci Resolve Speed Editor as a second keyboard, connected by USB. Plug it in at any time. A **Speed Editor** button appears in the bar above the editor, next to **Palette**. The Speed Editor's Bluetooth connection is not used.
+
+| Speed Editor | Editor |
+|---|---|
+| SOURCE, TIMELINE | P1, R (the deck that you control) |
+| CAM1-CAM3 | P1-P3 (source keys) |
+| CAM4, CAM5, CAM6 | AUX1, AUX2, BLACK |
+| CUT, DIS, SMTH CUT | CUT, DISS, KEY |
+| IN, OUT | MARK IN, MARK OUT |
+| SHTL, JOG, SCRL | SHTL, JOG, DMC |
+| SNAP, RIPL DEL | BS, FS |
+| FULL VIEW | PREVIEW |
+
+The jog wheel is the search dial. In SHTL, the further you turn it from where you pressed SHTL, the faster the deck winds. Turn it back to the centre to stop. In JOG and DMC, it moves the deck as you turn it. The lamps of the CAM keys show the selected source. The lamps of SHTL, JOG and SCRL show the dial's mode.
+
+### Change what the keys do
+
+Each Speed Editor key presses one editor key.
+
+1. Click **Speed Editor** in the bar above the editor. A picture of the Speed Editor opens over the display. Each key shows the editor key that it presses.
+2. Drag a key of the editor's keyboard onto a key in the picture. Or click a key in the picture (or press it on the Speed Editor), then click a key of the editor's keyboard.
+3. Hold SHIFT or CTRL (on the editor's keyboard or on your own) while you drag or click, for a key's SHIFT or CTRL function. For example, CTRL with REC gives a key CTRL+REC, which records the edit.
+4. Click **Clear** to remove the selected key's function, or **Defaults** to go back to the table above.
+5. Close the picture. While it is open, the Speed Editor and the editor's keyboard only choose keys for the map. They do not press keys on the editor.
+
+The app keeps the map with its other settings.
+
+**Linux:** the app needs permission to open the Speed Editor. Add a udev rule, then plug the Speed Editor in again:
+
+```sh
+echo 'KERNEL=="hidraw*", ATTRS{idVendor}=="1edb", ATTRS{idProduct}=="da0e", MODE="0660", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-speed-editor.rules
+sudo udevadm control --reload-rules
+```
+
 ## Floppy
 
 The desktop app uses a folder on your computer as the floppy in the editor's drive B. EDLs that you save to drive B appear in the folder as files. EDL files that you put in the folder load in the editor, also CMX 3600 EDLs from other edit systems.
@@ -285,5 +321,6 @@ The browser has no menu bar for the app, so the commands of the desktop's File a
 - **Export** of the tape. Use the desktop app, or open the project there.
 - The **DeckLink** output and the **floppy folder**. The emulator still has its floppy disks.
 - **AX1**, the live MAXINE! Studio key, and **KEY ON**. AX1 is black. AX2, bars and tone, works.
+- The **Speed Editor**. Use the desktop app.
 
 The record tape, the settings and the editor's memory stay in the browser that you use. Clearing the site's data in the browser erases them. On a phone, the app starts with only the editor's display and keyboard. Turn the other sections on in the top bar, which scrolls sideways.

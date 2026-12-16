@@ -204,6 +204,12 @@ export class Emulator {
     if (!reply.ok) throw new Error(await reply.text())
   }
 
+  async dial(counts: number): Promise<void> {
+    if (!Number.isInteger(counts) || Math.abs(counts) > 32767) throw new Error('Not a dial count')
+    const reply = await fetch(`http://127.0.0.1:${this.port}/dial`, { method: 'POST', body: (counts > 0 ? '+' : '') + counts })
+    if (!reply.ok) throw new Error(await reply.text())
+  }
+
   async edits(): Promise<EditLog> {
     const log = await getJson<EditLog>(this.port, '/edits')
     if (!log) throw new Error('The emulator did not answer')

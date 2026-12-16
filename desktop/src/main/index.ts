@@ -9,6 +9,7 @@ import { FloppyDrive } from './floppy'
 import { KeyFeed } from './keyFeed'
 import { addToMenu } from './linuxMenu'
 import { MEDIA_EXTENSIONS, MediaFiles, registerMediaScheme } from './media'
+import { Panel } from './panel'
 
 const APP_NAME = 'BVE-9100'
 app.setName(APP_NAME)
@@ -94,6 +95,7 @@ const stopEmulator = async (): Promise<void> => {
   await emulator.stop()
 }
 let decklink: DecklinkOut | null = null
+let panel: Panel | null = null
 let media: MediaFiles
 let quitting = false
 let exporting: Export | null = null
@@ -171,6 +173,7 @@ function createWindow(): void {
   })
   ipcMain.handle('emulator:edits', () => emulator.edits())
   ipcMain.handle('emulator:key', (_, code: string) => emulator.key(code))
+  ipcMain.handle('emulator:dial', (_, counts: number) => emulator.dial(counts))
   ipcMain.handle('emulator:device', (_, port: string, command: string) => emulator.device(port, command))
 
   const drive = new FloppyDrive(join(PLACES.run, 'floppy-b.img'), {
@@ -200,6 +203,14 @@ function createWindow(): void {
   ipcMain.handle('decklink:play', (_, device: string) => out.play(device))
   ipcMain.on('decklink:frame', (_, picture: Uint8Array, age: number) => out.frame(picture, age))
   ipcMain.on('decklink:sound', (_, pcm: Int32Array, lead: number) => out.sound(pcm, lead))
+
+  const speedEditor = new Panel((state) => send('panel:state', state), (report) => send('panel:report', report), (lines) => send('log', lines))
+  panel = speedEditor
+  void speedEditor.start()
+  ipcMain.handle('panel:state', () => speedEditor.state)
+  ipcMain.handle('panel:setFeature', (_, report: number[]) => speedEditor.setFeature(report))
+  ipcMain.handle('panel:getFeature', (_, id: number, length: number) => speedEditor.getFeature(id, length))
+  ipcMain.handle('panel:write', (_, report: number[]) => speedEditor.write(report))
 
   const key = new KeyFeed(process.env['BVE_USER_DATA'] ? file('keys') : join(app.getPath('videos'), 'BVE-9100 keys'), (state) => send('key:state', state))
   ipcMain.on('key:connect', (_, on: boolean) => {
@@ -332,6 +343,7 @@ else {
 }
 app.on('will-quit', () => {
   decklink?.kill()
+  panel?.stop()
   media?.stop()
   exporting?.cancel()
 })

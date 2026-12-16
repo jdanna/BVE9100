@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { DEFAULT_PANEL_MAP, readMap } from '@shared/speedEditor'
 import type { DecklinkState, EmulatorState, FloppyState, KeyboardKind, Mixer, Project, Section, Settings, TapeCommand } from '@shared/types'
 import AppMenu from './AppMenu'
 import DecklinkOutput, { DecklinkButton } from './DecklinkOutput'
@@ -12,6 +13,8 @@ import { program } from './program'
 import Recorder, { TapeTools } from './Recorder'
 import { recordTape } from './recordTape'
 import { sound } from './sound'
+import SpeedEditorPanel, { SpeedEditorButton } from './SpeedEditorPanel'
+import { speedEditor } from './speedEditor'
 import SwitcherPanel from './SwitcherPanel'
 import { tapePlayer } from './tapePlayer'
 import Viewers from './Viewers'
@@ -93,6 +96,8 @@ export default function App(): JSX.Element | null {
   const [decklinkForm, setDecklinkForm] = useState(false)
   const [floppy, setFloppy] = useState<FloppyState | null>(null)
   const [floppyOpen, setFloppyOpen] = useState(false)
+  const [panel, setPanel] = useState(speedEditor.state)
+  const [panelOpen, setPanelOpen] = useState(false)
   const frame = useRef<HTMLIFrameElement>(null)
   const logBody = useRef<HTMLDivElement>(null)
 
@@ -106,7 +111,9 @@ export default function App(): JSX.Element | null {
     api.state().then(setState)
     api.decklink?.state().then(setDecklink)
     api.floppy?.state().then(setFloppy)
+    speedEditor.start()
     const off = [
+      speedEditor.onState(setPanel),
       api.floppy?.onState(setFloppy) ?? (() => undefined),
       api.decklink?.onState(setDecklink) ?? (() => undefined),
       api.onState(setState),
@@ -139,15 +146,25 @@ export default function App(): JSX.Element | null {
     const page = frame.current?.contentWindow
     if (!page || !settings || !state) return
     const { display, keyboard } = settings.sections
-    tellPage({ bveView: { screen: display, keyboard: keyboard ? settings.keyboard : 'off' } })
+    tellPage({ bveView: { screen: display, keyboard: keyboard ? settings.keyboard : 'off' }, bveMapping: panelOpen })
     page.focus() // so typing goes to the editor
-  }, [settings, state?.port])
+  }, [settings, state?.port, panelOpen])
 
   useEffect(() => {
     if (settings) api.saveSettings(settings)
   }, [settings])
   const { sections: shown, keyboard: layout } = settings ?? {}
-  useEffect(() => showView(), [shown, layout, state?.port])
+  useEffect(() => showView(), [shown, layout, state?.port, panelOpen])
+
+  // The Speed Editor: its keys as the map says; its map is open only while it is there
+  const panelMap = settings?.speedEditor
+  useEffect(() => speedEditor.setMap(readMap(panelMap) ?? DEFAULT_PANEL_MAP), [panelMap])
+  useEffect(() => {
+    if (!panel.connected) setPanelOpen(false)
+  }, [panel.connected])
+  useEffect(() => {
+    if (panel.error) setError(panel.error)
+  }, [panel.error])
 
   const link = useRef(new MixerLink((port, command) => api.device(port, command)))
   const mixer = state?.devices.find((d): d is Mixer => d.kind === 'mixer')
@@ -245,11 +262,15 @@ export default function App(): JSX.Element | null {
   useEffect(() => {
     const heard = (event: MessageEvent): void => {
       if (!frame.current || event.source !== frame.current.contentWindow) return
-      const { bveKeyboardShape, bveSourceKeys, bvePalette, bveGpi } = event.data ?? {}
+      const { bveKeyboardShape, bveSourceKeys, bvePalette, bveGpi, bveLamps } = event.data ?? {}
       if (typeof bveKeyboardShape === 'number') setKeyboardShape(bveKeyboardShape)
       if (typeof bveSourceKeys === 'boolean') setSourceKeys(bveSourceKeys)
       if (typeof bvePalette === 'boolean') setPalette(bvePalette)
-      if (bvePalette === true) setFloppyOpen(false) // they take the same corner
+      if (bvePalette === true) {
+        setFloppyOpen(false) // they take the same corner
+        setPanelOpen(false)
+      }
+      if (bveLamps && typeof bveLamps.src === 'number' && typeof bveLamps.dial === 'number') speedEditor.setLamps(bveLamps)
       if (Array.isArray(bveGpi)) setGpi(bveGpi)
     }
     window.addEventListener('message', heard)
@@ -382,10 +403,18 @@ export default function App(): JSX.Element | null {
             </button>
             {api.floppy && <FloppyButton state={floppy} open={floppyOpen} onToggle={() => {
               if (!floppyOpen && palette) tellPage({ bvePalette: true }) // closes it: they take the same corner
+              if (!floppyOpen) setPanelOpen(false)
               setFloppyOpen(!floppyOpen)
+            }} />}
+            {panel.connected && <SpeedEditorButton open={panelOpen} onToggle={() => {
+              if (!panelOpen && palette) tellPage({ bvePalette: true })
+              if (!panelOpen) setFloppyOpen(false)
+              setPanelOpen(!panelOpen)
             }} />}
           </div>
           {floppyOpen && floppy && <FloppyPanel state={floppy} onClose={() => setFloppyOpen(false)} onError={attempt} />}
+          {panelOpen && <SpeedEditorPanel state={panel} map={readMap(settings.speedEditor) ?? DEFAULT_PANEL_MAP} frame={frame}
+            onChange={(map) => setSettings((s) => s && { ...s, speedEditor: map })} onClose={() => setPanelOpen(false)} />}
           {stageOn && (live ? (
             <iframe ref={frame} className={styles.frame} style={{ maxWidth: editorWidth(sections.display, sections.keyboard ? keyboardShape : 0) }} title="Editor display and keyboard" src={api.editorUrl(state)} onLoad={showView} />
           ) : (

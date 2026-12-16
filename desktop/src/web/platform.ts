@@ -170,6 +170,7 @@ export const platform: Platform = {
   },
   device: (port, command) => emulator.device(port, command),
   key: (code) => emulator.key(code),
+  dial: (counts) => emulator.dial(counts),
   pickMedia: () => media.pick(),
   dropMedia: (file) => media.drop(file),
   openMedia: (key) => media.open(key),

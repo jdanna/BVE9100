@@ -396,6 +396,24 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   clicks land 2 ms after their pictures on average, from 14 ms before to 9 ms after by the run. A picture that comes just after the card takes one waits a
   frame, so a single click is up to half a frame from its picture, by where the app's frames fall in the card's.
 * The floppy folder: a folder of the computer is the floppy in drive B. See Floppy disks below.
+* The Speed Editor (Blackmagic, USB 1edb:da0e). `src/shared/speedEditor.ts` has its protocol (after Sylvain Munaut's
+  `bmd.py`, checked on a unit 2026-12-16): the login over feature report 6 (`authResponse`, renewed before the 600 s it
+  gives), the keys (input report 4, six le16 codes held), the wheel (input report 3, mode and le32 value), the key lamps
+  (output 2) and the wheel's lamps and mode (outputs 4 and 3). `src/renderer/src/speedEditor.ts` drives it: a key presses
+  the wire code its map gives (`Settings.speedEditor`, read by `readMap`, else `DEFAULT_PANEL_MAP`): one editor key each. The
+  wheel sends `Platform.dial()` counts (`POST /dial`): in SHTL the panel's dead-zero mode, ±4096 for full speed (60
+  counts); in JOG and DMC its position mode, 16384 units to 60 counts, started again from 0 past 2048. The editor's page
+  sends its lamps (`bveLamps`), which light the CAM keys and the wheel keys and set the dial's mode.
+  The desktop reaches the panel through hidapi (`node-hid`, `src/main/panel.ts`, `Platform.panel`), which looks for one every
+  2 s. WebHID does not do: Chromium reads a feature report with the length of the device's longest one (33 bytes) and the
+  panel stalls any read of report 6 that is not 10 bytes (tested with hidraw). So the web version has no Speed Editor
+  (`Platform.panel` is missing).
+  `node-hid` is the app's one runtime dependency; electron-builder puts it, with its prebuilt binaries for every system,
+  in `app.asar.unpacked`.
+  The map (`SpeedEditorPanel.tsx`): while it is open (`bveMapping`), the editor's page sends a clicked key (`bveMapKey`)
+  in place of pressing it, and a dragged one (`bveDrag`, `bveDrop`). The pointer leaves the page's frame when it goes over
+  the map, so the map follows it there itself.
+  `desktop/test/speedEditor.test.ts` checks the login answers against ones a real panel took.
 * `src/shared/types.ts` `Platform` is all the interface needs from Electron. The web version implements it in the page
   (`src/web/platform.ts`, see Web version above).
 

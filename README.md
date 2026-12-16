@@ -14,6 +14,7 @@ Runs the original software of the **Sony BVE-9100** edit controller, with virtua
 - Export to ProRes 422 HQ or H.264
 - Titles from [MAXINE! Studio](https://github.com/jdanna/MaxineStudio), keyed live over the program
 - The recorder's picture on a Blackmagic DeckLink card, as NTSC video
+- A Blackmagic DaVinci Resolve Speed Editor as a second keyboard, with its jog wheel as the search dial
 - Three on-screen keyboards: the BKE-9400, a compact one and the BBC's non-QWERTY layout
 
 ## Get the app

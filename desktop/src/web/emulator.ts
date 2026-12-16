@@ -224,6 +224,12 @@ export class WebEmulator {
     if (reply.status < 200 || reply.status > 299) throw new Error(reply.body)
   }
 
+  async dial(counts: number): Promise<void> {
+    if (!Number.isInteger(counts) || Math.abs(counts) > 32767) throw new Error('Not a dial count')
+    const reply = await this.request('POST', '/dial', (counts > 0 ? '+' : '') + counts)
+    if (reply.status < 200 || reply.status > 299) throw new Error(reply.body)
+  }
+
   async edits(): Promise<EditLog> {
     const reply = await this.request('GET', '/edits')
     if (reply.status !== 200) throw new Error('The emulator did not answer')

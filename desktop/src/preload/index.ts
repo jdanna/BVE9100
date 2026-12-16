@@ -20,6 +20,7 @@ const api: Platform = {
   reset: () => ipcRenderer.invoke('emulator:reset'),
   device: (port, command) => ipcRenderer.invoke('emulator:device', port, command),
   key: (code) => ipcRenderer.invoke('emulator:key', code),
+  dial: (counts) => ipcRenderer.invoke('emulator:dial', counts),
   pickMedia: () => ipcRenderer.invoke('media:pick'),
   dropMedia: (file) => ipcRenderer.invoke('media:open', webUtils.getPathForFile(file)),
   openMedia: (key) => ipcRenderer.invoke('media:open', key),
@@ -63,6 +64,14 @@ const api: Platform = {
     insert: () => ipcRenderer.invoke('floppy:insert'),
     eject: () => ipcRenderer.invoke('floppy:eject'),
     reveal: () => ipcRenderer.send('floppy:reveal')
+  },
+  panel: {
+    state: () => ipcRenderer.invoke('panel:state'),
+    onState: (listener) => listen('panel:state', listener),
+    onReport: (listener) => listen('panel:report', listener),
+    setFeature: (report) => ipcRenderer.invoke('panel:setFeature', report),
+    getFeature: (id, length) => ipcRenderer.invoke('panel:getFeature', id, length),
+    write: (report) => ipcRenderer.invoke('panel:write', report)
   },
   decklink: {
     state: () => ipcRenderer.invoke('decklink:state'),

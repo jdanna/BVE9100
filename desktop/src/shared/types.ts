@@ -1,7 +1,14 @@
+import type { PanelMap } from './speedEditor'
 import type { Fit, Picture } from './frame'
 
 export type Section = 'players' | 'recorder' | 'switcher' | 'mixer' | 'display' | 'keyboard' | 'log'
 export type KeyboardKind = 'full' | 'mini' | 'bbc'
+
+/** The Speed Editor as the computer sees it: plugged in and open, or why it did not open */
+export interface PanelState {
+  present: boolean
+  error: string
+}
 
 export interface Settings {
   sections: Record<Section, boolean>
@@ -23,6 +30,8 @@ export interface Settings {
   /** px of the column beside the editor's display, set with the divider; null: what the display and keyboard leave at
    *  their largest */
   sideWidth: number | null
+  /** what the Speed Editor's keys do (shared/speedEditor.ts); none: DEFAULT_PANEL_MAP */
+  speedEditor?: PanelMap
 }
 
 export interface DecklinkSettings {
@@ -323,6 +332,8 @@ export interface Platform {
   device(port: string, command: string): Promise<void>
   /** presses a key of the editor, by its wire code (hex) */
   key(code: string): Promise<void>
+  /** turns the search dial of the editor's keyboard by `counts` (120 to a turn of the on-screen dial) */
+  dial(counts: number): Promise<void>
   /** asks for a media file; null if cancelled */
   pickMedia(): Promise<Media | null>
   /** a file dropped on the page */
@@ -370,6 +381,16 @@ export interface Platform {
     eject(): Promise<void>
     /** opens the folder in the file manager */
     reveal(): void
+  }
+  /** The Speed Editor, through the computer's own HID library (src/main/panel.ts). A platform without it leaves it out, and the
+   *  interface uses WebHID. Reports have their ID first. */
+  panel?: {
+    state(): Promise<PanelState>
+    onState(listener: (state: PanelState) => void): () => void
+    onReport(listener: (report: number[]) => void): () => void
+    setFeature(report: number[]): Promise<void>
+    getFeature(id: number, length: number): Promise<number[]>
+    write(report: number[]): Promise<void>
   }
   /** the DeckLink output; a platform without one leaves it out */
   decklink?: {

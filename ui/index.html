@@ -36,6 +36,8 @@
          box-shadow: 0 3px 0 #777, 0 4px 4px #0008; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center;
          font-size:9px; line-height:1.05; padding:2px; box-sizing:border-box; }
   .key:active, .key.down { transform: translateY(2px); box-shadow: 0 1px 0 #777; }
+  body.mapping .key { cursor:grab; touch-action:none; } body.mapping .key[data-mod=shift], body.mapping .key[data-mod=ctrl] { cursor:pointer; }
+  body.mapping .key:hover { outline:2px solid #e8a33d; outline-offset:1px; } /* the Speed Editor's map is open: keys are dragged to it */
   .key .t { font-size:7.5px; line-height:1; color:#333; white-space:pre-line; }
   .key .m { font-size:10px; line-height:1; font-weight:600; white-space:pre-line; }
   .key .s { font-size:6.5px; color:#444; position:absolute; bottom:1px; left:0; right:0; }
@@ -376,8 +378,10 @@ function mk(k, def=true){
   const wire=(fn)=>fn?WIRE[fn]:null;
   const tip=[]; if(k.fn) tip.push(`${k.fn} = ${wire(k.fn)}`); if(k.shift) tip.push(`SHIFT: ${k.shift} = ${wire(k.shift)}`); if(k.ctrl) tip.push(`CTRL: ${k.ctrl} = ${wire(k.ctrl)}`);
   d.title=k.mod?`hold ${k.mod.toUpperCase()} for the next key`:tip.join('\n');
+  d.def=k;
   const press=(e)=>{
     if(k.mod){ if(k.mod==='shift'){shift=!shift;} else {ctrl=!ctrl;} refreshMods(); return; }
+    if(MAPPING) return;                                       // the key goes to the Speed Editor's map
     // the computer's Shift or Ctrl held while a key is clicked counts as the on-screen SHIFT or CTRL
     let fn=k.fn;
     if((ctrl || e.ctrlKey) && k.ctrl) fn=k.ctrl; else if((shift || e.shiftKey) && k.shift) fn=k.shift;
@@ -806,8 +810,10 @@ function render(scr){
   }
   drawArt();
 }
+let toldLamps='';
 async function tick(){
-  try{ const scr=await fetch('/screen').then(r=>r.json()); lastScr=scr; render(scr); updateLamps(scr.lamps); }catch(e){}
+  try{ const scr=await fetch('/screen').then(r=>r.json()); lastScr=scr; render(scr); updateLamps(scr.lamps);
+    const l=scr.lamps; if(l){ const now=l.src+'/'+l.dial; if(now!==toldLamps){ toldLamps=now; tellApp({bveLamps:{src:l.src,dial:l.dial}}); } } }catch(e){}
 }
 // Which parts show. On its own page the keyboard's layout is picked in the top bar and remembered in this
 // browser. The desktop app (desktop/) loads the page as /?embed, and the web version as editor.html?embed. That has no
@@ -829,6 +835,34 @@ function setView(v){
   mapKeys(); layout();
 }
 function tellApp(message){ if(EMBED && window.parent!==window) window.parent.postMessage(message,'*'); }
+// ---- The Speed Editor's map (the app's panel, desktop/src/renderer/src/SpeedEditorPanel.tsx). While it is open, a key is
+// not pressed: a click gives it to the app (bveMapKey), for the panel key chosen there, and a drag puts it on a key of the
+// panel's picture (bveDrag as it moves, bveDrop where it is let go: null if it is not). The positions are the frame's;
+// the app adds where the frame is. Over the app's own window, the app follows the pointer itself.
+// SHIFT or CTRL on the keyboard (or the computer's) gives the key's SHIFT or CTRL function.
+let MAPPING=false;
+function setMapping(on){ MAPPING=on; document.body.classList.toggle('mapping',on); shift=false; ctrl=false; refreshMods(); }
+function mapKeyOf(k, e){
+  let fn=k.fn, label=k.m;
+  if((ctrl || e.ctrlKey) && k.ctrl){ fn=k.ctrl; label=k.s||k.ctrl; } else if((shift || e.shiftKey) && k.shift){ fn=k.shift; label=k.t||k.shift; }
+  const code=fn && WIRE[fn]; if(!code) return null;
+  return {fn, code, label:String(label||fn).replace(/\s+/g,' ').trim()||fn};
+}
+document.addEventListener('pointerdown',e=>{
+  if(!MAPPING || e.button!==0) return;
+  const d=e.target.closest('.key'); if(!d || !d.def || d.def.mod) return;
+  const key=mapKeyOf(d.def, e); if(!key) return;
+  e.preventDefault();
+  const from={x:e.clientX, y:e.clientY}; let moving=false;
+  d.setPointerCapture(e.pointerId); d.classList.add('down');
+  const move=ev=>{ if(!moving && Math.hypot(ev.clientX-from.x, ev.clientY-from.y)<5) return; moving=true; tellApp({bveDrag:{x:ev.clientX, y:ev.clientY, key}}); };
+  // the pointer can leave for the app's window, which then sees the rest of the drag and where it is let go
+  const end=ev=>{ for(const t of ['pointermove','pointerup','pointercancel','lostpointercapture']) d.removeEventListener(t, t==='pointermove'?move:end);
+    d.classList.remove('down');
+    if(ev.type==='pointerup') tellApp(moving ? {bveDrop:{x:ev.clientX, y:ev.clientY, key}} : {bveMapKey:key}); else if(ev.type==='pointercancel' && moving) tellApp({bveDrop:null});
+    shift=false; ctrl=false; refreshMods(); };
+  d.addEventListener('pointermove',move); for(const t of ['pointerup','pointercancel','lostpointercapture']) d.addEventListener(t,end);
+},true);
 (function(){
   const kinds=document.getElementById('kinds'), toggle=document.getElementById('kbdtoggle');
   let kind='full', off=false;
@@ -842,7 +876,9 @@ function tellApp(message){ if(EMBED && window.parent!==window) window.parent.pos
       if(typeof e.data.bveSourceKeys==='boolean'){ fksrc.checked=e.data.bveSourceKeys; saveFk(); }
       // keys pressed in the app's other window
       const k=e.data.bveKeyboard; if(k) document.dispatchEvent(new KeyboardEvent(k.type==='keyup'?'keyup':'keydown',{...k,bubbles:true,cancelable:true}));
-      if(e.data.bvePalette) document.getElementById('palbtn').click(); });
+      if(e.data.bvePalette) document.getElementById('palbtn').click();
+      if(typeof e.data.bveMapping==='boolean') setMapping(e.data.bveMapping);
+      if(e.data.bveView) toldLamps=''; });
     return;
   }
   try{ const k=localStorage.getItem('bve-keyboard'); if(KINDS.includes(k)) kind=k; }catch(e){}
