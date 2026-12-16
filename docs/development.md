@@ -162,7 +162,7 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   and keyboard leave when they fill the window's height. The editor's page is never wider than that (`editorWidth()`), and
   the stage pads the rest with black, so the keyboard does not grow and squeeze the display. The divider goes no further
   left than `widestColumn()`: past that the monitors are as large as the column's height allows, and only the padding grows.
-* The viewers have three layouts: 1, 1×2 (a source monitor left of the recorder: `viewers.pairSource`, or with `'auto'` the
+* The viewers have three layouts: 1, 1×2 (the recorder, and right of it a source monitor: `viewers.pairSource`, or with `'auto'` the
   editor's selected source, from `EmulatorState.selected`)
   and 2×2. **Controls** off (`viewers.controls`) hides everything but the pictures (`data-bare`). `--pictures` follows the
   layout and the controls. `--pictures` is the height the
