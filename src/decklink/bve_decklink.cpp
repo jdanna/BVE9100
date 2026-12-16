@@ -750,10 +750,13 @@ private:
 		auto const start = std::chrono::steady_clock::now();
 		for (int64_t n = 1; !m_stopping; n++)
 		{
-			std::this_thread::sleep_until(start + std::chrono::nanoseconds(n * 100'100'000 / 3));
+			auto const due = start + std::chrono::nanoseconds(n * 100'100'000 / 3);
+			std::this_thread::sleep_until(due);
 			if (m_stopping)
 				return;
-			int64_t const at = micros();
+			// the frame's own time, as a card's clock gives it, not when the thread woke: a busy computer (a CI machine,
+			// macOS's timer coalescing) wakes it late, and then pictures that a card would show went past unseen
+			int64_t const at = std::chrono::duration_cast<std::chrono::microseconds>(due.time_since_epoch()).count();
 			int64_t const age = s_picture.take(frame.data(), at);
 			std::fwrite(frame.data(), 1, FRAME_BYTES, m_file);
 			std::fflush(m_file);
