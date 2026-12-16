@@ -19,6 +19,7 @@ import styles from './App.module.css'
 import ui from './ui.module.css'
 
 const MAX_LOG_LINES = 2000
+const UNDERRUN_CHECK_MS = 10000
 const KEYBOARDS: KeyboardKind[] = ['full', 'mini', 'bbc']
 const KEYBOARD_NAMES: Record<KeyboardKind, string> = { full: 'Full', mini: 'Mini', bbc: 'BBC' }
 const DISPLAY_SHAPE = 0.612 // height / width of the editor's display
@@ -160,6 +161,20 @@ export default function App(): JSX.Element | null {
     tapePlayer.update(state)
     program.update(state)
   }, [state, settings?.tapes])
+
+  // The log says when the sound card ran out of sound (heard as a gap), as the browser counts it
+  useEffect(() => {
+    let last = sound.underruns()
+    if (!last) return
+    const timer = setInterval(() => {
+      const now = sound.underruns()
+      if (!now || !last || now.events === last.events) return
+      const line = `Sound: the sound card ran out of sound ${now.events - last.events} times (${Math.round((now.seconds - last.seconds) * 1000)} ms) in the last ${UNDERRUN_CHECK_MS / 1000} s`
+      setLines((all) => [...all, line].slice(-MAX_LOG_LINES))
+      last = now
+    }, UNDERRUN_CHECK_MS)
+    return () => clearInterval(timer)
+  }, [])
 
   // The DeckLink plays the saved device from the start, and the recorder's picture while it plays
   const decklinkDevice = settings?.decklink.device

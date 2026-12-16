@@ -147,6 +147,7 @@ class Sound {
       const heard = contextTime && performanceTime ? performanceTime + (data.end - contextTime) * 1000
         : performance.now() + (data.end - ctx.currentTime + ctx.outputLatency) * 1000
       send(data.pcm, Math.round((heard - performance.now()) * 1000))
+      node.port.postMessage(data.pcm, [data.pcm.buffer]) // sent (copied): back to be filled again
     }
     this.deck.channels.connect(node)
     node.connect(ctx.destination) // silent: it keeps the node running
@@ -237,6 +238,13 @@ class Sound {
     const pairs = monitorPairs(settings)
     for (const pair of Object.values(this.pairs)) pair.forEach((on, channel) => this.glide(on.gain, pairs[channel < 2 ? 0 : 1] ? 1 : 0))
     this.glide(this.monitor.gain, settings.monitor ** 2)
+  }
+
+  /** Times the sound card ran out of sound, and how long it was without, in s, since the start; null where the browser does
+   *  not tell (AudioContext.playbackStats) */
+  underruns(): { events: number; seconds: number } | null {
+    const stats = (this.ctx as AudioContext & { playbackStats?: { underrunEvents: number; underrunDuration: number } }).playbackStats
+    return stats ? { events: stats.underrunEvents, seconds: stats.underrunDuration } : null
   }
 
   /** Peaks of A1-A4, left and right over the last 43 ms, 1 = full scale */
