@@ -1,4 +1,4 @@
-## 1.4.1
+## 1.4.2
 - Desktop: DeckLink output, NTSC 525i59.94, with the monitor's sound: the loudspeakers on 1-2, A1-A4 on 3-6
 - Desktop: one frame for everything, 720x486 at 29.97, interlaced; each player letterboxes (LB) or center-cuts (CUT) its file
 - Desktop: each source frame rate goes to fields by its own rule: 59.94p as true fields, 2:3 pulldown for 23.976, 24/30/60 played 0.1 % slow, PAL by field repeats
