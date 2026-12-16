@@ -69,24 +69,35 @@ export default function Viewers({ viewers, onChange, third, sections, tools, fil
   // 1x2: the source the editor has selected, beside the recorder; the last player selected while the recorder is
   const pair = !alone && !!viewers.pair && sections.recorder && sections.players
   const fromEditor = ({ 2: 'P1', 3: 'P2', 4: 'P3', 8: third === 'AX1' ? 'P3' : undefined } as Partial<Record<number, Viewer>>)[selected]
-  const source = useRef<Viewer>('P1')
-  if (fromEditor) source.current = fromEditor
+  const followed = useRef<Viewer>('P1')
+  if (fromEditor) followed.current = fromEditor
+  const pinned = viewers.pairSource && viewers.pairSource !== 'auto' && available.includes(viewers.pairSource) ? viewers.pairSource : null
+  const source = pinned ?? followed.current
   const contents = (
     <>
       <header>
         <span className={styles.layouts} role="group" aria-label="Layout">
           <button aria-pressed={single} title="One viewer" onClick={() => onChange({ ...viewers, single: true, pair: false })}>1</button>
-          <button aria-pressed={!single && !!viewers.pair} title="The source selected on the editor, beside the recorder" onClick={() => onChange({ ...viewers, single: false, pair: true })}>1×2</button>
+          <button aria-pressed={!single && !!viewers.pair} title="A source monitor beside the recorder" onClick={() => onChange({ ...viewers, single: false, pair: true })}>1×2</button>
           <button aria-pressed={!single && !viewers.pair} title="All viewers" onClick={() => onChange({ ...viewers, single: false, pair: false })}>2×2</button>
         </span>
         <span className={styles.layouts}>
           <button aria-pressed={viewers.controls !== false} title="The monitors' controls. Off: only the pictures" onClick={() => onChange({ ...viewers, controls: viewers.controls === false })}>Controls</button>
         </span>
-        <span className={styles.layouts} role="group" aria-label="Viewer shown">
-          {available.map((viewer) => (
-            <button key={viewer} aria-pressed={single && one === viewer} onClick={() => onChange({ ...viewers, single: true, showing: viewer })}>{viewer === 'P3' ? third : viewer}</button>
-          ))}
-        </span>
+        {pair ? (
+          <span className={styles.layouts} role="group" aria-label="Source monitor">
+            <button aria-pressed={!pinned} title="The source selected on the editor" onClick={() => onChange({ ...viewers, pairSource: 'auto' })}>Auto</button>
+            {available.filter((viewer) => viewer !== 'R').map((viewer) => (
+              <button key={viewer} aria-pressed={pinned === viewer} onClick={() => onChange({ ...viewers, pairSource: viewer })}>{viewer === 'P3' ? third : viewer}</button>
+            ))}
+          </span>
+        ) : (
+          <span className={styles.layouts} role="group" aria-label="Viewer shown">
+            {available.map((viewer) => (
+              <button key={viewer} aria-pressed={single && one === viewer} onClick={() => onChange({ ...viewers, single: true, showing: viewer })}>{viewer === 'P3' ? third : viewer}</button>
+            ))}
+          </span>
+        )}
         <span className={ui.spacer} />
         {tools}
         {out ? (
@@ -97,7 +108,7 @@ export default function Viewers({ viewers, onChange, third, sections, tools, fil
           </button>
         )}
       </header>
-      <main className={alone ? styles.one : pair ? styles.pair : styles.grid} data-showing={alone ? one : pair ? source.current : undefined} data-rows={alone || pair ? 1 : 2} data-bare={viewers.controls === false || undefined} data-fill={out || fill || undefined}>{children}</main>
+      <main className={alone ? styles.one : pair ? styles.pair : styles.grid} data-showing={alone ? one : pair ? source : undefined} data-rows={alone || pair ? 1 : 2} data-bare={viewers.controls === false || undefined} data-fill={out || fill || undefined}>{children}</main>
     </>
   )
   if (!out) return <section className={fill ? styles.viewersFill : styles.viewers} hidden={!available.length} aria-label="Viewers">{contents}</section>

@@ -50,6 +50,10 @@
 .choice { display: flex; border: 1px solid var(--color-border); border-radius: var(--radius-sm); overflow: hidden; }
 .choice button { padding: 1px 7px; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
 .choice button[aria-pressed='true'] { background: var(--color-surface-3); color: var(--color-text-primary); }
+/* the recorder's monitor choice: PGM / Tape under the picture, or one PGM box before its name in the 2x2 layout */
+.pgmBox { display: none; }
+[data-rows='2'] .pgmBox { display: flex; }
+[data-rows='2'] .pgmPair { display: none; }
 
 .form { margin: auto; padding: var(--space-4); width: 340px; background: var(--color-surface-2); color: var(--color-text-primary); border: 1px solid var(--color-border); border-radius: 6px; font-size: var(--font-size-sm); }
 .form::backdrop { background: #0009; }

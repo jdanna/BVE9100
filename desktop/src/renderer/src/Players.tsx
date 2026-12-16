@@ -266,8 +266,8 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
             }} />
         )}
         <span className={styles.choice}>
-          <button aria-pressed={centerCut} title="Center cut: 16:9 files fill the 4:3 frame and lose their sides. Off: they are letterboxed. For this player's file now and those loaded later; what is on the tape keeps its own."
-            onClick={() => onCenterCut(!centerCut)}>Cut</button>
+          <button title={`${centerCut ? 'CUT: center cut, 16:9 files fill the 4:3 frame and lose their sides' : 'LB: letterbox, 16:9 files show whole with black above and below'}. Click for ${centerCut ? 'LB' : 'CUT'}. For this player's file now and those loaded later; what is on the tape keeps its own.`}
+            aria-label={`${role} framing: ${centerCut ? 'center cut' : 'letterbox'}`} onClick={() => onCenterCut(!centerCut)}>{centerCut ? 'CUT' : 'LB'}</button>
         </span>
         <button className={ui.btnSmall} onClick={() => choose(platform.pickMedia())}>Load…</button>
         {tape && <button className={ui.btnSmall} onClick={() => onTape(null)}>Eject</button>}

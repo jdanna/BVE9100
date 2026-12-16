@@ -13,7 +13,8 @@ export interface Settings {
   third: 'P3' | 'AX1'
   /** the viewers, all in a grid or only one; out: in a window of their own */
   /** single: one viewer (showing); pair: 1x2, the editor's source beside the recorder; neither: all of them, 2x2 */
-  viewers: { out: boolean; single: boolean; pair?: boolean; showing: Viewer; controls?: boolean }
+  /** pairSource: the source monitor of the 1x2 layout; 'auto' or none: the source selected on the editor */
+  viewers: { out: boolean; single: boolean; pair?: boolean; pairSource?: Viewer | 'auto'; showing: Viewer; controls?: boolean }
   decklink: DecklinkSettings
   /** by deck (B, C, D): its files fill the 4:3 frame and lose their sides; otherwise they are letterboxed */
   centerCut: Record<string, boolean>
