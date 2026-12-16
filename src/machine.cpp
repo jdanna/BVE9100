@@ -446,12 +446,36 @@ void Machine::step(uint64_t cycles) {
         int n = m68k_execute(2000);
         g_cycles += (uint32_t)n; bus.tick((uint32_t)n); edit_log->poll(g_cycles); done += (uint32_t)n;
     }
+    run_swaps();
 }
 // Write the floppy images (if changed), SRAM and EEPROM to their files
 void Machine::save_state() {
     fdc->save_images();
     if (!cfg_.sram_path.empty()) { FILE* f = fopen(cfg_.sram_path.c_str(), "wb"); if (f) { fwrite(sram->data().data(), 1, sram->size(), f); fclose(f); LOGI("SRAM: saved %s\n", cfg_.sram_path.c_str()); } }
     eeprom->save();
+}
+// A disk change as a drive's door would make it: the old disk's image is written back if it changed, the new one goes
+// in (none for "": the drive is empty) and the drive's disk-change latch is set (0x0F00B004 bit 1), which the floppy
+// task reads before each access and clears through 0x0F00B001 bit 4 once it has seen it. The same file again is read
+// again as it is now: whoever changed it wins over what the editor wrote to the old copy.
+void Machine::change_disk(int drive, const std::string& image) {
+    fdc->eject(drive, image != fdc->drive(drive).path);
+    if (!image.empty() && !fdc->load_image(drive, image, false)) LOGI("FDC: drive %c stays empty\n", 'A' + drive);
+    misc->set_disk_changed(drive);
+    LOGI("FDC: disk changed in drive %c -> %s\n", 'A' + drive, image.empty() ? "(none)" : image.c_str());
+}
+// --swap events at their cycle, and changes from POST /disk/<drive>, once the FDC has no command in progress
+void Machine::run_swaps() {
+    for (auto& sw : cfg_.swaps) if (!sw.done && g_cycles >= sw.cycle && !fdc->busy()) { sw.done = true; change_disk(sw.drive, sw.image); }
+}
+static std::string json_string(const std::string& v) {
+    std::string o = "\"";
+    for (unsigned char c : v) {
+        if (c == '"' || c == '\\') { o += '\\'; o += (char)c; }
+        else if (c < 0x20) { char b[8]; snprintf(b, sizeof b, "\\u%04x", c); o += b; }
+        else o += (char)c;
+    }
+    return o + "\"";
 }
 // The front-end's API (see ui/index.html): served by Httpd in the native build, called directly by the WebAssembly
 // build's worker
@@ -531,6 +555,34 @@ Httpd::Response Machine::handle(const Httpd::Request& r) {
                                        : &fdc->image(r.path == "/disk/b" ? 1 : 0);
         resp.type = "application/octet-stream"; resp.body.assign(d->begin(), d->end());
     }
+    // Change the floppy at run time: POST /disk/a or /disk/b with the path of a raw 1.44 MB image as the body; an empty
+    // body ejects. The emulator keeps the image in memory and writes it back to that file when the disk comes out and
+    // at exit. GET /disks says what is in each drive, how many sectors the editor has written to it since it went in,
+    // and how long ago the last write (or the insertion) was, so that a front-end can copy the files out once the
+    // writes have settled (the image itself is GET /disk/a, /disk/b).
+    else if (r.method == "POST" && (r.path == "/disk/a" || r.path == "/disk/b")) {
+        std::string path = r.body;
+        while (!path.empty() && isspace((unsigned char)path.back())) path.pop_back();
+        while (!path.empty() && isspace((unsigned char)path.front())) path.erase(path.begin());
+        int drive = r.path == "/disk/b" ? 1 : 0;
+        if (!path.empty()) { FILE* f = fopen(path.c_str(), "rb"); if (!f) { resp.status = 404; resp.body = "cannot open " + path; return resp; } fclose(f); }
+        MachineConfig::SwapEvent ev; ev.cycle = 0; ev.drive = drive; ev.image = path;
+        cfg_.swaps.push_back(ev);
+        run_swaps();                      // now, unless the FDC is in the middle of a command
+        resp.body = "ok";
+    }
+    else if (r.method == "GET" && r.path == "/disks") {
+        std::string j = "[";
+        for (int d = 0; d < 2; d++) {
+            const Fdc::Drive& dr = fdc->drive(d);
+            bool waiting = false;
+            for (auto& sw : cfg_.swaps) waiting |= !sw.done && sw.drive == d;
+            char b[160]; snprintf(b, sizeof b, "%s{\"drive\":\"%c\",\"present\":%s,\"writes\":%u,\"idle\":%.2f,\"busy\":%s,\"path\":", d ? "," : "", 'A' + d,
+                dr.present ? "true" : "false", dr.writes, (double)(g_cycles - dr.changed_at) / CPU_HZ, (fdc->busy() || waiting) ? "true" : "false");
+            j += b; j += json_string(dr.path) + "}";
+        }
+        resp.type = "application/json"; resp.body = j + "]";
+    }
     // Debugging: POST /mem with "ADDR LEN" reads LEN bytes (hex dump), "ADDR = HEXBYTES" writes them. Addresses are
     // physical, or logical (>= 0x80000000) translated through the PMMU as the running task sees them.
     else if (r.path == "/mem" && r.method == "POST") {
@@ -606,11 +658,7 @@ void Machine::run() {
             if (target > wall + 0.002) std::this_thread::sleep_for(std::chrono::microseconds((long)((target - wall) * 1e6)));
         }
         if (cfg_.max_cycles && g_cycles >= cfg_.max_cycles) break;
-        for (auto& sw : cfg_.swaps) if (!sw.done && g_cycles >= sw.cycle) {
-            sw.done = true; fdc->save_images();
-            if (fdc->load_image(sw.drive, sw.image, false)) misc->set_disk_changed(sw.drive);
-            LOGI("FDC: disk swapped in drive %c -> %s\n", 'A' + sw.drive, sw.image.c_str());
-        }
+        run_swaps();
         for (auto& pk : cfg_.pokes) if (!pk.done && g_cycles >= pk.cycle) {
             pk.done = true;
             for (size_t i = 0; i < pk.bytes.size(); i++) bus.write8(pk.addr + (uint32_t)i, pk.bytes[i]);

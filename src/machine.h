@@ -75,6 +75,8 @@ public:
     void install_hooks();                  // instruction hook (run() installs it)
     void step(uint64_t cycles);            // run this many CPU cycles (WebAssembly build)
     void save_state();                     // floppies, SRAM, EEPROM to their files
+    void change_disk(int drive, const std::string& image);   // insert an image ("" ejects) and signal the disk change
+    void run_swaps();                      // disk changes that wait for the FDC to finish a command
     Httpd::Response handle(const Httpd::Request& r);   // front-end API: /screen, /key, /dial, /devices, /palette, ...
     void dump_screen(FILE* f);
     Bus bus; IrqController irq;

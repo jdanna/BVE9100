@@ -9,13 +9,23 @@ bool Fdc::load_image(int drive, const std::string& path, bool readonly) {
     if (!f) { LOGI("FDC: cannot open %s\n", path.c_str()); return false; }
     fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
     d.image.assign((size_t)sz, 0); fread(d.image.data(), 1, (size_t)sz, f); fclose(f);
-    d.path = path; d.present = true; d.wp = readonly; d.dirty = false;
+    d.path = path; d.present = true; d.wp = readonly; d.dirty = false; d.writes = 0; d.changed_at = g_cycles;
     if (sz == 1474560) { d.tracks = 80; d.heads = 2; d.spt = 18; }
     else if (sz == 737280) { d.tracks = 80; d.heads = 2; d.spt = 9; }
     else if (sz == 1261568) { d.tracks = 77; d.heads = 2; d.spt = 8; }   // 8" 1.2M (BKE-9510), 1024 B? treated as 512
     else { LOGI("FDC: unknown image size %ld, assuming 2HD geometry\n", sz); d.tracks = 80; d.heads = 2; d.spt = 18; }
     LOGI("FDC: drive %c <- %s (%d tracks x %d heads x %d sectors%s)\n", 'A' + (drive & 1), path.c_str(), d.tracks, d.heads, d.spt, readonly ? ", read-only" : "");
     return true;
+}
+// Take the disk out: the drive answers "not ready" until another goes in. Write the image back first if it changed
+// (`write_back`).
+void Fdc::eject(int drive, bool write_back) {
+    Drive& d = drives_[drive & 1];
+    if (write_back && d.present && d.dirty && !d.wp) {
+        FILE* f = fopen(d.path.c_str(), "wb"); if (f) { fwrite(d.image.data(), 1, d.image.size(), f); fclose(f); }
+    }
+    d.image.clear(); d.path.clear(); d.present = false; d.dirty = false; d.writes = 0; d.changed_at = g_cycles;
+    LOGI("FDC: drive %c ejected\n", 'A' + (drive & 1));
 }
 void Fdc::save_images() {
     for (auto& d : drives_) if (d.present && d.dirty && !d.wp) {
@@ -35,9 +45,10 @@ uint8_t Fdc::read8(uint32_t off) {
         if (irq_) { irq_ = false; if (on_irq) on_irq(false); }
         uint8_t s = status_;
         if (busy_) s |= 0x01;
+        // Not ready follows the drive at once: after a disk change the firmware selects the drive and reads this bit before any command
+        if (!busy_) s = (uint8_t)((s & 0x7F) | (ready() ? 0x00 : 0x80));
         if (type1_ && !busy_) {
             s &= 0xFE;
-            if (!ready()) s |= 0x80;
             if (drives_[sel_].track == 0) s |= 0x04;
             if (drives_[sel_].wp) s |= 0x40;
             s |= 0x20;                       // head loaded
@@ -118,7 +129,7 @@ void Fdc::xfer_sector() {
     } else {
         if (d.wp) { finish(0x40); return; }
         for (int i = 0; i < 512; i++) { uint8_t b; if (!dma_->dev_read_byte(dma_channel, &b)) { finish(0x04); return; } p[i] = b; }
-        d.dirty = true;
+        d.dirty = true; d.writes++; d.changed_at = g_cycles;
     }
     if (multi_ && sector_ < d.spt) { sector_++; timer_ = 2000; return; }   // multi-sector: continue
     finish(0);
