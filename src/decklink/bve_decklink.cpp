@@ -754,9 +754,15 @@ private:
 			std::this_thread::sleep_until(due);
 			if (m_stopping)
 				return;
-			// the frame's own time, as a card's clock gives it, not when the thread woke: a busy computer (a CI machine,
-			// macOS's timer coalescing) wakes it late, and then pictures that a card would show went past unseen
+#ifdef __APPLE__
+			// macOS coalesces timers and can wake the thread tens of ms late, at random: then more pictures are due at once,
+			// and a picture that a card would show goes past unseen. So the frame takes its own time, as a card's clock
+			// gives it. (On Windows that put the sound a steady 10-15 ms after the pictures on the CI machines, and on
+			// Linux the time it woke works as well, so there it stays.)
 			int64_t const at = std::chrono::duration_cast<std::chrono::microseconds>(due.time_since_epoch()).count();
+#else
+			int64_t const at = micros();
+#endif
 			int64_t const age = s_picture.take(frame.data(), at);
 			std::fwrite(frame.data(), 1, FRAME_BYTES, m_file);
 			std::fflush(m_file);
