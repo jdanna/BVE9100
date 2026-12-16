@@ -157,8 +157,10 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   is a layer like any other, with a key of its own in place of a file.
 * `src/renderer/src/Viewers.tsx` shows the monitors in the main window or, through a portal, in one of their own, in a grid
   or one at a time. `SwitcherPanel.tsx`, after Sony's DVS-2000, and `MixerPanel.tsx` are under them.
-  Each monitor's picture box always has the frame's shape, 400:297 (about 4:3). Beside the display, `sideWidth()` in `App.tsx`
-  gives the column what the display and keyboard leave when they fill the window's height. `--pictures` is the height the
+  Each monitor's picture box always has the frame's shape, 400:297 (about 4:3). A divider between the editor and the column
+  sets the column's width (`Settings.sideWidth`). Double-click it to go back to `sideWidth()` in `App.tsx`: what the display
+  and keyboard leave when they fill the window's height. The editor's page is never wider than that (`editorWidth()`), and
+  the stage pads the rest with black, so the keyboard does not grow and squeeze the display. `--pictures` is the height the
   column leaves for the pictures. A picture is no taller than its share of it, so it gets narrower, still 4:3, in the middle
   of its cell. In their own window, or with no display, the monitors fill their cells, and the 4:3 frame sits in the middle
   of each cell.

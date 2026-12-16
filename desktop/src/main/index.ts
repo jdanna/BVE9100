@@ -38,7 +38,8 @@ const DEFAULTS: Settings = {
   third: 'P3',
   viewers: { out: false, single: false, showing: 'R' },
   decklink: { device: '' },
-  centerCut: {}
+  centerCut: {},
+  sideWidth: null
 }
 
 const file = (name: string): string => join(app.getPath('userData'), name)

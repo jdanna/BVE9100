@@ -44,12 +44,28 @@ function sideWidth(display: boolean, keyboard: number, viewers: boolean, switche
   return `max(500px, 100cqw - (100cqh - 34px) / ${(DISPLAY_SHAPE + keyboard).toFixed(3)})`
 }
 
+const MIN_SIDE = 500 // px: the switcher's width
+const MIN_EDITOR = 320 // px left to the editor when the divider is dragged
+
+/** The widest the editor's page is: the display and keyboard filling the window's height. The stage pads the rest, so a
+ *  wider stage does not make the keyboard taller and the display smaller. */
+function editorWidth(display: boolean, keyboard: number): string | undefined {
+  return display ? `calc((100cqh - 34px) / ${(DISPLAY_SHAPE + keyboard).toFixed(3)})` : undefined
+}
+
 export default function App(): JSX.Element | null {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [state, setState] = useState<EmulatorState | null>(null)
   const [lines, setLines] = useState<string[]>([])
   const [error, setError] = useState('')
   const [keyboardShape, setKeyboardShape] = useState(KEYBOARD_SHAPE)
+  // the divider between the editor and the column: the column's width while it is dragged
+  const workspace = useRef<HTMLDivElement>(null)
+  const [dragged, setDragged] = useState<number | null>(null)
+  const columnAt = (x: number): number => {
+    const box = workspace.current?.getBoundingClientRect()
+    return box ? Math.round(Math.max(MIN_SIDE, Math.min(box.right - x, box.width - MIN_EDITOR))) : MIN_SIDE
+  }
   const [sourceKeys, setSourceKeys] = useState(false)
   const [palette, setPalette] = useState(false)
   const [gpi, setGpi] = useState(NO_GPI)
@@ -308,7 +324,7 @@ export default function App(): JSX.Element | null {
           )}
         </div>
       )}
-      <div className={styles.workspace}>
+      <div ref={workspace} className={styles.workspace} data-dragging={dragged !== null || undefined}>
         <main className={styles.stage} hidden={!stageOn}>
           <div className={styles.stageBar}>
             <div className={styles.gpi} role="img" aria-label={`GPI outputs on: ${gpi.flatMap((on, i) => (on ? [i] : [])).join(', ') || 'none'}`} title="GPI outputs 0-3">
@@ -320,14 +336,35 @@ export default function App(): JSX.Element | null {
             </button>
           </div>
           {stageOn && (live ? (
-            <iframe ref={frame} className={styles.frame} title="Editor display and keyboard" src={api.editorUrl(state)} onLoad={showView} />
+            <iframe ref={frame} className={styles.frame} style={{ maxWidth: editorWidth(sections.display, sections.keyboard ? keyboardShape : 0) }} title="Editor display and keyboard" src={api.editorUrl(state)} onLoad={showView} />
           ) : (
             <div className={ui.empty}>{state.phase === 'stopped' ? 'The emulator is stopped.' : statusText(state)}</div>
           ))}
         </main>
+        {stageOn && (panelsOn || viewersHere) && (
+          <div className={styles.divider} role="separator" aria-orientation="vertical" aria-label="Size of the editor and the monitors" tabIndex={0}
+            title="Drag to share the width between the editor and the monitors. Double-click: the editor at its largest."
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId)
+              setDragged(columnAt(e.clientX))
+            }}
+            onPointerMove={(e) => dragged !== null && setDragged(columnAt(e.clientX))}
+            onPointerUp={(e) => {
+              if (dragged !== null) setSettings((s) => s && { ...s, sideWidth: columnAt(e.clientX) })
+              setDragged(null)
+            }}
+            onDoubleClick={() => setSettings((s) => s && { ...s, sideWidth: null })}
+            onKeyDown={(e) => {
+              const step = e.key === 'ArrowLeft' ? 20 : e.key === 'ArrowRight' ? -20 : 0
+              const now = workspace.current?.querySelector<HTMLElement>('[data-side]')?.offsetWidth
+              if (step && now) setSettings((s) => s && { ...s, sideWidth: Math.max(MIN_SIDE, now + step) })
+            }} />
+        )}
         {/* kept while hidden: the recorder takes its picture and sound from the players */}
-        <div className={stageOn ? styles.side : styles.sideAlone} hidden={!panelsOn && !viewersHere}
-          style={{ ...(stageOn && { flexBasis: sideWidth(sections.display, sections.keyboard ? keyboardShape : 0, viewersHere, sections.switcher, sections.mixer) }),
+        <div className={stageOn ? styles.side : styles.sideAlone} hidden={!panelsOn && !viewersHere} data-side
+          style={{ ...(stageOn && { flexBasis: dragged ?? settings.sideWidth
+              ? `clamp(${MIN_SIDE}px, ${dragged ?? settings.sideWidth}px, max(${MIN_SIDE}px, 100cqw - ${MIN_EDITOR}px))`
+              : sideWidth(sections.display, sections.keyboard ? keyboardShape : 0, viewersHere, sections.switcher, sections.mixer) }),
             '--pictures': `calc(100cqh - ${besidePictures(sections.switcher, sections.mixer)}px)` } as React.CSSProperties}>
           <Viewers sections={sections} fill={!stageOn} third={settings.third} viewers={settings.viewers} onChange={(viewers) => setSettings((s) => s && { ...s, viewers })}
             tools={<>

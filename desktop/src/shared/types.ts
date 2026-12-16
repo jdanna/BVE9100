@@ -16,6 +16,9 @@ export interface Settings {
   decklink: DecklinkSettings
   /** by deck (B, C, D): its files fill the 4:3 frame and lose their sides; otherwise they are letterboxed */
   centerCut: Record<string, boolean>
+  /** px of the column beside the editor's display, set with the divider; null: what the display and keyboard leave at
+   *  their largest */
+  sideWidth: number | null
 }
 
 export interface DecklinkSettings {
