@@ -16,6 +16,7 @@ const api: Platform = {
   state: () => ipcRenderer.invoke('emulator:state'),
   start: () => ipcRenderer.invoke('emulator:start'),
   stop: () => ipcRenderer.invoke('emulator:stop'),
+  reset: () => ipcRenderer.invoke('emulator:reset'),
   device: (port, command) => ipcRenderer.invoke('emulator:device', port, command),
   key: (code) => ipcRenderer.invoke('emulator:key', code),
   pickMedia: () => ipcRenderer.invoke('media:pick'),

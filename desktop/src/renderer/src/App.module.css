@@ -8,6 +8,7 @@
 .topbar button { -webkit-app-region: no-drag; }
 .left, .right { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .right { justify-content: flex-end; gap: 6px; }
+.check { display: flex; align-items: center; gap: 4px; font-size: var(--font-size-sm); color: var(--color-text-secondary); white-space: nowrap; cursor: pointer; }
 .inset { flex-shrink: 0; }
 
 .toggle {

@@ -39,6 +39,7 @@ const DEFAULTS: Settings = {
   third: 'P3',
   viewers: { out: false, single: false, showing: 'R' },
   decklink: { device: '' },
+  autoReels: true,
   centerCut: {},
   sideWidth: null
 }
@@ -154,6 +155,20 @@ function createWindow(): void {
   ipcMain.handle('emulator:state', () => emulator.state)
   ipcMain.handle('emulator:start', () => emulator.start())
   ipcMain.handle('emulator:stop', () => stopEmulator())
+  ipcMain.handle('emulator:reset', async (event): Promise<boolean> => {
+    if (emulator.state.phase === 'external') throw new Error('The app is connected to an emulator that it did not start: it cannot reset that one.')
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const options = {
+      type: 'warning' as const, buttons: ['Cancel', 'Reset'], defaultId: 0, cancelId: 0, message: 'Reset the editor to its defaults?',
+      detail: 'This erases the EDL, the setup and the INIT settings (the memory and the EEPROM), then starts the emulator again. A copy of the memory goes to backups.'
+    }
+    const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
+    if (response !== 1) return false
+    await stopEmulator()
+    emulator.wipe()
+    await emulator.start()
+    return true
+  })
   ipcMain.handle('emulator:edits', () => emulator.edits())
   ipcMain.handle('emulator:key', (_, code: string) => emulator.key(code))
   ipcMain.handle('emulator:device', (_, port: string, command: string) => emulator.device(port, command))

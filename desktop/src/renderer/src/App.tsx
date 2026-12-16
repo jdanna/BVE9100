@@ -94,7 +94,7 @@ export default function App(): JSX.Element | null {
   const frame = useRef<HTMLIFrameElement>(null)
   const logBody = useRef<HTMLDivElement>(null)
 
-  const attempt = (action: Promise<void>): void => {
+  const attempt = (action: Promise<unknown>): void => {
     setError('')
     action.catch((err: Error) => setError(err.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')))
   }
@@ -317,7 +317,13 @@ export default function App(): JSX.Element | null {
           <span className={styles.meta}>{statusText(state)}</span>
         </div>
         <div className={styles.right}>
+          <label className={styles.check} title="Loading a video on P1, P2 or P3 gives that player's reel on the editor the first 6 letters and digits of the file name">
+            <input type="checkbox" checked={settings.autoReels} onChange={(e) => setSettings({ ...settings, autoReels: e.target.checked })} />Auto name reels
+          </label>
           {api.decklink && <DecklinkButton state={decklink} onOpen={() => setDecklinkForm(true)} />}
+          <button className={ui.btn} disabled={state.phase === 'starting' || state.phase === 'stopping' || state.phase === 'external'}
+            title="Erase the EDL, the setup and the INIT settings, and start the emulator again with the defaults. Asks first."
+            onClick={() => attempt(api.reset())}>Reset to defaults</button>
           {state.phase === 'stopped' || state.phase === 'starting' ? (
             <button className={ui.btnPrimary} disabled={state.phase === 'starting'} onClick={() => attempt(api.start())}>
               Start emulator
@@ -412,7 +418,7 @@ export default function App(): JSX.Element | null {
             </>}
             onKey={({ type, key, code, shiftKey, ctrlKey, altKey }) => tellPage({ bveKeyboard: { type, key, code, shiftKey, ctrlKey, altKey } })}>
             {sections.recorder && <Recorder state={state} blacking={blacking} onBlacking={setBlacking} send={(port, command) => attempt(api.device(port, command))} />}
-            <Players state={state} third={settings.third} centerCut={settings.centerCut} onCenterCut={centerCut} onThird={(third) => setSettings({ ...settings, third })} tapes={settings.tapes} hidden={!sections.players} send={(port, command) => attempt(api.device(port, command))}
+            <Players state={state} third={settings.third} centerCut={settings.centerCut} autoReels={settings.autoReels} onCenterCut={centerCut} onThird={(third) => setSettings({ ...settings, third })} tapes={settings.tapes} hidden={!sections.players} send={(port, command) => attempt(api.device(port, command))}
               onTapes={(change) => setSettings((s) => s && { ...s, tapes: change(s.tapes) })} />
           </Viewers>
           {sections.switcher && <SwitcherPanel state={state} send={(port, command) => attempt(api.device(port, command))} />}

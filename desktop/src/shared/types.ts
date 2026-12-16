@@ -16,6 +16,8 @@ export interface Settings {
   /** pairSource: the source monitor of the 1x2 layout; 'auto' or none: the source selected on the editor */
   viewers: { out: boolean; single: boolean; pair?: boolean; pairSource?: Viewer | 'auto'; showing: Viewer; controls?: boolean }
   decklink: DecklinkSettings
+  /** loading a video names its player's reel on the editor after the file */
+  autoReels: boolean
   /** by deck (B, C, D): its files fill the 4:3 frame and lose their sides; otherwise they are letterboxed */
   centerCut: Record<string, boolean>
   /** px of the column beside the editor's display, set with the divider; null: what the display and keyboard leave at
@@ -311,6 +313,8 @@ export interface Platform {
   state(): Promise<EmulatorState>
   start(): Promise<void>
   stop(): Promise<void>
+  /** asks first, then wipes the memory and the EEPROM and starts again; false if the user said no */
+  reset(): Promise<boolean>
   device(port: string, command: string): Promise<void>
   /** presses a key of the editor, by its wire code (hex) */
   key(code: string): Promise<void>

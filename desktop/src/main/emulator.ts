@@ -179,6 +179,19 @@ export class Emulator {
     }
   }
 
+  /** A new machine: the memory (setup, EDL) and the EEPROM go, so the next start has the defaults. A copy of the memory
+   *  goes to backups first. Only while the app's own emulator is stopped. */
+  wipe(): void {
+    if (this.child || this.phase !== 'stopped') throw new Error('Stop the emulator before you reset it.')
+    const inRun = (name: string): string => join(this.places.run, name)
+    if (existsSync(inRun('sram.bin'))) {
+      this.backup(inRun('sram.bin'))
+      unlinkSync(inRun('sram.bin'))
+    }
+    if (existsSync(inRun('eeprom.bin'))) unlinkSync(inRun('eeprom.bin'))
+    this.onLog(['The memory and the EEPROM are wiped: the editor starts with the defaults. The old memory is in backups.'])
+  }
+
   async device(port: string, command: string): Promise<void> {
     if (!/^[A-H]$/.test(port)) throw new Error('No such port')
     const reply = await fetch(`http://127.0.0.1:${this.port}/devices/${port}`, { method: 'POST', body: command })
