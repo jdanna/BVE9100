@@ -2,6 +2,7 @@ import { execFile } from 'child_process'
 import { existsSync } from 'fs'
 import { basename, delimiter, join } from 'path'
 import { parseSar, type Picture } from '@shared/frame'
+import { planFor, type RatePlan } from '@shared/rate'
 
 const TRACKS = 4
 
@@ -27,11 +28,11 @@ export interface Probe {
 export async function probe(path: string): Promise<Probe> {
   try {
     const text = await new Promise<string>((done, fail) =>
-      execFile(findTool('ffprobe'), ['-v', 'error', '-show_entries', 'format=duration,start_time:stream=codec_type,channels,width,height,sample_aspect_ratio,field_order,color_space:stream_disposition=attached_pic', '-of', 'json', path], (err, out) => (err ? fail(err) : done(out)))
+      execFile(findTool('ffprobe'), ['-v', 'error', '-show_entries', 'format=duration,start_time:stream=codec_type,channels,width,height,sample_aspect_ratio,field_order,color_space,r_frame_rate,avg_frame_rate:stream_disposition=attached_pic', '-of', 'json', path], (err, out) => (err ? fail(err) : done(out)))
     )
     const { format, streams = [] } = JSON.parse(text) as {
       format?: { duration?: string; start_time?: string }
-      streams?: { codec_type: string; channels?: number; width?: number; height?: number; sample_aspect_ratio?: string; field_order?: string; color_space?: string; disposition?: { attached_pic?: number } }[]
+      streams?: { codec_type: string; channels?: number; width?: number; height?: number; sample_aspect_ratio?: string; field_order?: string; color_space?: string; r_frame_rate?: string; avg_frame_rate?: string; disposition?: { attached_pic?: number } }[]
     }
     const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)
     return {
@@ -43,6 +44,8 @@ export async function probe(path: string): Promise<Probe> {
         height: video.height ?? 0,
         sar: parseSar(video.sample_aspect_ratio),
         interlaced: ['tt', 'bb', 'tb', 'bt'].includes(video.field_order ?? ''),
+        rate: video.r_frame_rate,
+        avg: video.avg_frame_rate,
         matrix: video.color_space ?? 'unknown'
       }
     }
@@ -68,3 +71,6 @@ export function trackFilter(audio: number[], fill = false): string {
 
 export const failure = (path: string, errors: string, code: number | null): Error =>
   new Error(`${basename(path)} could not be read: ${errors.trim().split('\n').pop() || `ffmpeg stopped (${code})`}`)
+
+/** How a file's pictures go into the frame's fields (shared/rate.ts) */
+export const planOf = (info: Probe): RatePlan => planFor(info.video)

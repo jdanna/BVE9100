@@ -24,6 +24,9 @@ export interface Picture {
   sar: number
   /** stored as two fields */
   interlaced?: boolean
+  /** r_frame_rate and avg_frame_rate, as "30000/1001" (shared/rate.ts) */
+  rate?: string
+  avg?: string
 }
 
 export interface Rect {
