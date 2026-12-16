@@ -503,8 +503,10 @@ npm run test:package     # starts the package and takes a picture (scripts/headl
 * The version is in `desktop/package.json` only.
 * Windows: the build scripts run cmake, gcc and sh from MSYS2 UCRT64 in `C:\msys64` (`MSYS2_ROOT` for another folder)
   through `scripts/msys2.mjs`, so they work from PowerShell as well as from an MSYS2 shell. `npm run setup` installs them.
-* Run the workflow: push a branch `package/<name>`, push a tag `v*` (it also makes a draft release with the packages), or start
-  it by hand. ffmpeg is cached on the key of `scripts/build-ffmpeg.sh`.
+* Run the workflow: it runs only when it is started by hand on `main`. A push or a tag starts nothing, and branches are for
+  local tests. To build: `gh workflow run package.yml --ref main`. To release: change the version, push `main`, then run the
+  same command with `-f release=true`. It tags the version and publishes the release after every job passes, with generated
+  notes to edit after. ffmpeg is cached on the key of `scripts/build-ffmpeg.sh`; runs on `main` share that cache.
 * `scripts/build-ffmpeg.sh` has a twin in MAXINE! Studio with the same layout: a pinned commit, a build key (`.build-key`), the
   same output folder and `FFMPEG-LICENSE.txt` and `FFMPEG-NOTICE.txt`. The licence differs on purpose: BVE adds x264 (GPL) on
   Linux and Windows, MAXINE! stays LGPL. So do `app-smoke.mjs` and the workflow; each names its twin in its header.

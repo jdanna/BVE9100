@@ -1,20 +1,51 @@
 # Makes the desktop app for macOS, Windows and Linux, runs its tests with the ffmpeg that goes into it, starts each package and
-# takes a picture of it. The packages and pictures are the run's artifacts. A pushed tag v* also puts them in a draft release.
+# takes a picture of it. The packages and pictures are the run's artifacts.
+# It runs only when someone starts it on main: Actions > Run workflow, or `gh workflow run package.yml --ref main`. Add
+# `-f release=true` to also tag the version and publish its release, after every job passes. A push starts nothing.
+# Always use main: a run can read the caches of main and of its own branch or tag only, so main's stay warm for the next one.
 # Every build step is an npm script, the same that a local build runs (docs/development.md).
-# ffmpeg takes most of the time and is cached. A branch can use main's cache but not another branch's: after a change to
-# scripts/build-ffmpeg.sh, start this by hand on main once.
+# ffmpeg takes most of the time and is cached.
 # Twin: .github/workflows/package.yml in https://github.com/jdanna/MaxineStudio.
 name: Package the desktop app
 on:
   workflow_dispatch:
-  push:
-    branches: ['package/**']
-    tags: ['v*']
+    inputs:
+      release:
+        description: Publish a release of this version (main only)
+        type: boolean
+        default: false
+# One run at a time, so two releases can't collide
+concurrency:
+  group: package
+  cancel-in-progress: false
 permissions:
   contents: read
 
 jobs:
+  # Stops a release that can't work before the builds start
+  version:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          version=$(jq -r .version desktop/package.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          [ "$RELEASE" = true ] || exit 0
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Release from main only, not $GITHUB_REF_NAME"; exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "::error::v$version exists already: change the version in desktop/package.json"; exit 1
+          fi
+
   package:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -140,14 +171,26 @@ jobs:
           path: desktop/dist/*.png
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: package
+    if: inputs.release
+    needs: [version, package, deb-on-ubuntu-24]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with: { path: packages }
-      - run: gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" $(find packages -type f ! -name '*.png')
+      # Makes the tag too, on the commit that was built
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          files=()
+          for ext in .dmg -setup.exe .AppImage .deb; do
+            found=$(find packages -type f -name "*$ext")
+            [ -n "$found" ] || { echo "::error::no $ext package"; exit 1; }
+            while read -r f; do files+=("$f"); done <<< "$found"
+          done
+          printf '%s\n' "${files[@]}"
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "BVE-9100 $VERSION" --generate-notes "${files[@]}"
