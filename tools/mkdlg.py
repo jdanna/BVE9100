@@ -6,7 +6,9 @@ switcher or mixer family (BZE-9604, 9605, 9611 ...) whose installer overwrites t
 (ref/SS01CS_1.ZIP), the switcher ones do not, and neither would fit the virtual devices. So these are written from
 scratch to the same interface (docs/rs422-idc.md, "Dialogue libraries"):
 
-  switcher  one M/E and one key, each a bank: CUT, FADE, and SOURCE # (a crosspoint for the M/E's preset bus, the key's fill)
+  switcher  one bank, M/E 1, with its key, as Sony's BVS-3000 menu has ME1 with AUTO TRAN, DSK MIX and FADE BLK: CUT and
+            MIX take the preset bus, KEY CUT and KEY MIX turn the key on or off, FADE BLK fades the picture to or from
+            black; SOURCE # puts a crosspoint on the preset bus. The key's fill is AX1
   mixer     CH-1 to CH-4 and ALL CH: fade to the preset bus at a rate (0 = cut), and SOURCE # for the preset bus
 
 usage: mkdlg.py OUTDIR
@@ -34,7 +36,10 @@ LEA_A1 = 0x43F9                                   # lea xxx.l,a1
 RTS = 0x4E75
 
 TRANS, SOURCE = 1, 2                              # payload byte 1: what the event does
+# the switcher's effects, payload byte 3 of a TRANS event: (F key label, name in the TRANSITION prompt, text in the event line)
+EFFECTS = [('CUT', 'CUT', '-CUT'), ('MIX', 'MIX', '-MIX'), ('KEY CUT', 'KCUT', '-KEY CUT'), ('KEY MIX', 'KMIX', '-KEY MIX'), ('FADE BLK', 'FADE', '-FADE BLK')]
 BLANK9 = ' ' * 9
+RATES = 0x90012062                                # MDISP's transition rate per effect key, F1 first, 4 bytes each
 
 def module(name, kind, tbase, dbase, text_code, desc, strings, words):
     """Assemble header + pointers + code and descriptor + string table + strings into a .abs image."""
@@ -85,15 +90,20 @@ def switcher_code(c):
     common(c)
     # trans(lib, rec, out, df): [3, TRANS, bank, 0 cut / 1 fade]; the editor adds the rate
     c.label('trans'); c.w(0x226F, 8, 0x206F, 12, 0x10FC, 3, 0x10FC, TRANS, 0x10E9, 2, 0x10A9, 5, 0x7E04, RTS)
-    # show(payload, text): "KEY-FADE", "M/E-SRC 3"
-    c.label('show'); c.w(0x246F, 4, 0x206F, 8)
-    c.abs32(LEA_A1, 'w_me'); c.w(0x4A2A, 2); c.br(BEQ, 's1'); c.abs32(LEA_A1, 'w_key'); c.label('s1'); c.br(BSR, 'cat')
+    # show(payload, text): "ME1-KEY CUT", "ME1-SRC 3". An event stored with the old KEY bank (1) shows as the key's
+    c.label('show'); c.w(0x246F, 4, 0x206F, 8); c.abs32(LEA_A1, 'w_me'); c.br(BSR, 'cat')
     c.w(0x0C2A, TRANS, 1); c.br(BNE, 's3')
-    c.abs32(LEA_A1, 'w_cut'); c.w(0x4A2A, 3); c.br(BEQ, 's2'); c.abs32(LEA_A1, 'w_fade'); c.label('s2'); c.br(BSR, 'cat')
-    c.br(BRA, 'end')
+    c.w(0x102A, 3, 0x4A2A, 2); c.br(BEQ, 's1'); c.w(0x5400); c.label('s1')     # d0 = effect; addq.b #2,d0 for bank 1
+    c.abs32(LEA_A1, 'w_e0')
+    for i in range(1, len(EFFECTS)):
+        c.w(0x0C00, i); c.br(BNE, f'n{i}'); c.abs32(LEA_A1, f'w_e{i}'); c.label(f'n{i}')
+    c.br(BSR, 'cat'); c.br(BRA, 'end')
     c.label('s3'); c.br(BSR, 'src'); c.br(BRA, 'end')
-    # opened(desc, strings, rec): SET EFF has picked a bank: CUT's rate is always 0 (MAIN's rate per function key)
-    c.label('opened'); c.abs32(0x42B9, 0x90012062); c.w(RTS)
+    # opened(desc, strings, rec): SET EFF has picked a bank: the cuts' rates are always 0 (MAIN's rate per function key)
+    c.label('opened')
+    for i, (key, _, _) in enumerate(EFFECTS):
+        if key.endswith('CUT'): c.abs32(0x42B9, RATES + 4 * i)
+    c.w(RTS)
 
 def mixer_code(c):
     common(c)
@@ -124,13 +134,12 @@ def descriptor(**at):
 
 def build():
     sw = module('SWDLG', 'SWITCHER', 0xC4000000, 0xD4000000, switcher_code,
-        # +00 features; +08 / +0A banks 0 (M/E, bus bit 1) and 1 (KEY, bus bit 0); +0E function keys; +12 sources 1-10,
-        # +18 bank -> bus bit; +22 effect keys F1, F2
-        descriptor(x00=[0x9F, 0xFB, 0xFD, 0x00], x08=[0, 3], x0A=[0, 3], x0E=[0, 0xF8], x12=[1, 10, 0, 0],
-                   x18=[1, 0, 2, 3, 4, 5, 6, 7], x22=[0, 3]),
-        table({0: 'M/E', 1: 'KEY', 8: '   M/E   ', 9: '   KEY   ', 42: 'ME', 43: 'KY', 50: 'CUT', 51: 'FADE',
-               58: '   CUT   ', 59: '  FADE   ', 66: 'SOURCE #', 32: 'ACTIVE BANK (B2:KEY B1:M/E)'.ljust(34)}, 92),
-        {'w_me': 'M/E', 'w_key': 'KEY', 'w_cut': '-CUT', 'w_fade': '-FADE', 'w_src': '-SRC '})
+        # +00 features; +08 / +0A bank 0 (M/E 1, bus bit 0); +0E function keys; +12 sources 1-10; +22 effect keys F1-F5
+        descriptor(x00=[0x9F, 0xFB, 0xFD, 0x00], x08=[0, 1], x0A=[0, 1], x0E=[0, 0xF8], x12=[1, 10, 0, 0],
+                   x22=[0, (1 << len(EFFECTS)) - 1]),
+        table({0: 'ME1', 8: '  M/E 1  ', 42: 'M1', 66: 'SOURCE #', 32: 'ACTIVE BANK (B1:M/E 1)'.ljust(34),
+               **{50 + i: s for i, (_, s, _) in enumerate(EFFECTS)}, **{58 + i: k.center(9) for i, (k, _, _) in enumerate(EFFECTS)}}, 92),
+        {'w_me': 'ME1', 'w_src': '-SRC ', **{f'w_e{i}': t for i, (_, _, t) in enumerate(EFFECTS)}})
     mx = module('MXDLG', 'MIXER', 0xC2000000, 0xD2000000, mixer_code,
         descriptor(x00=[0x9F, 0xFB, 0xFF, 0x10], x08=[0, 1], x0A=[0, 1], x0E=[0, 0xF8], x12=[1, 10, 0, 0],
                    x22=[0, 0x8F], x26=[0, 0x0F], x28=[0, 0x80]),
