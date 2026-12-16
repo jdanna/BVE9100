@@ -1,6 +1,6 @@
 {
   "name": "bve-9100",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "BVE-9100 video editor: the emulated editor with players, a switcher, an audio mixer and a record tape",
   "homepage": "https://github.com/jdanna/BVE9100",
   "main": "./out/main/index.js",

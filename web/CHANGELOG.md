@@ -1,3 +1,8 @@
+## 1.5.1
+- Desktop: the Blackmagic Speed Editor as a second keyboard (USB): source and deck keys, CUT, DISS, KEY, MARK IN and OUT, BS, FS and PREVIEW, and its jog wheel as the search dial in SHTL, JOG and DMC
+- Desktop: a map of the Speed Editor's keys, in a picture of it: drag a key of the editor's keyboard onto one of its keys
+- AX1 and BLK are silent on the mixer: selecting them after AX2 no longer keeps the tone, and after a deck no longer keeps its sound
+
 ## 1.5.0
 - Web: the desktop app in your browser: three players with your own video files, the recorder and its record tape, the switcher, the four-track mixer and the viewers, beside the editor
 - Web: load a video with Load... or drop it on a player; Chrome and Edge open the same files again after a reload
