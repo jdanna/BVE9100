@@ -118,6 +118,11 @@ outside. `GET /edits` (`src/edit_log.cpp`) is the as-run log: for each recording
 switcher's and the audio mixer's takes, the mixer's faders, mutes and patches, and where every deck was, exact to the frame (`npm run test:edits` checks it); `desktop/` builds on
 it. Protocol notes: `docs/rs422-idc.md`.
 
+SWMEM: the switcher keeps its panel in a register at the first STOR ED of an edit's events and puts it back before they
+run (`docs/rs422-idc.md`, "Event 0, the panel"). `npm run test:swmem` (`scripts/headless/swmem.mjs`) stores KEY CUT, KEY CUT
+and CUT events of M/E 1 through the editor's keys and checks the switcher frame by frame in a preview, and the takes and the
+key in the recordings of CTRL+REC and AUTO REC.
+
 ## Desktop app
 
 `desktop/` (Electron, React) is the video editor around the emulator. `npm run app` runs it from the source (see Packages

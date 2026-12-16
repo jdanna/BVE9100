@@ -234,11 +234,43 @@ can do, and `tools/unpack_ref.sh` puts them on `work/sys2.img`:
 
 | Menu | Bank | Entry |
 |---|---|---|
-| SWMEM | M/E | CUT or FADE takes the preset bus; SOURCE # puts a crosspoint there |
-| SWMEM | KEY | CUT or FADE turns the key on, the next one off; SOURCE # is its fill (AX1 until one is set) |
+| SWMEM | M/E 1 | F1 CUT or F2 MIX takes the preset bus. F3 KEY CUT or F4 KEY MIX turns the key on, the next one off; the fill is AX1. F5 FADE BLK fades the picture to black, the next one up. SOURCE # puts a crosspoint on the preset bus |
 | MXMEM | (one) | CH-1 to CH-4 or ALL CH go to the preset source at the rate (0 = cut); SOURCE # sets it, 10 is silence |
 
-The preset buses hold the recorder (1) at the start of every preview or edit, unless the edit is a dissolve or a wipe.
+The payload of an effect is `[3][1][0][effect: 0 CUT, 1 MIX, 2 KEY CUT, 3 KEY MIX, 4 FADE BLK]`. The first version of the
+library had two banks, M/E (0) and KEY (1), with CUT (0) and FADE (1); the switcher still runs events stored with it.
+
+**Why the key is in M/E 1.** The firmware draws the SET EFF menu from the library alone. STRTUP loads `SWDLG2.OBJ` at a fixed
+place for every switcher (it is in `BOOT.MAP`), and MDISP takes the bank keys and names, the effect keys and their names from
+its descriptor and string table (`tools/mkdlg.py`: descriptor +08 / +0A banks, +22 effect keys; strings 0-7 and 8-15 bank
+names, 50-57 and 58-65 effect names). The virtual switcher answers `63 40` / `63 44` with zeros and keeps the type word `1041`,
+and the menu shows what the library gives all the same. Nothing that it reports puts a bank or an effect key in the menu. The User's Guide (BZE-9101/9102, vol. 1, section 4-3) gives Sony's own layout for its E-FILE switchers, the
+BVS-3000 series: one bank, ME 1 (the SWMEM ASSIGN page "shows no keys, because these devices have only one bank"), and SET EFF
+offers `SWMEM-SET EFF ME1 REGISTER # = X?` with F1 AUTO TRAN, F2 DSK MIX and F3 FADE BLK. Our library follows that layout,
+with the key under ME1.
+
+**Event 0, the panel.** In the guide, event 0 of an edit's SWMEM events is the "initial data of the switcher panel". "At the
+first STOR ED of an edit's events, the editor reads the data set on the switcher panel as event 0, and stores the event as
+event 1." With the BVS-3000, register 9 of the E-FILE holds event 0 ("do not use number 9 for a register recall, as the
+system uses it for event 0"). The guide changes event 0 with SWMEM, RECAL (SHIFT+0), 0, ENTER, the panel, SET IN, ENTER
+and STOR ED. In the emulator, SHIFT+0 (`80 70`) in SWMEM shows no prompt, and STOR ED then says DEFINE EFFECT. On the wire:
+
+1. `2E 00 <banks:2> <register:2>`: read the panel into the register. With our library the register is always 0, for every
+   edit.
+2. `69 20 <part> 00 80 <n> 00 00` for n = 0-8. The virtual switcher answers `79 20 <part> 00 80 <n> 00 00` (nothing). An
+   answer with data makes the editor ask for parts 0-4 of each n. What it wants is not known; the EDL keeps no panel data.
+3. Before each preview or edit with events: `2C 00 00 00 <banks:2> <register:2>`, put the register back on the panel.
+
+So the panel is the switcher's, in its register, and the edits share it. The virtual switcher keeps M/E 1, the preset bus,
+the next transition and its rate, the wipe pattern, the key and its fill, the fade to black and the desktop app's KEY ON
+(`dsk`) in its registers, in memory. After a recall, the edit's own cuts leave the preset bus alone, so that a CUT event
+takes the bus as the panel had it. Without a recall, the preset bus holds the recorder (1) at the start of every preview or
+edit, unless the edit is a dissolve or a wipe.
+
+A key that a SWMEM event, a register or the remote `key` put on stays on until the next key event. Only the key of a KEY
+edit goes off at the edit's next crosspoint without a key (CUT OUT). A live crosspoint (`21 40`) takes any key off. Before,
+every crosspoint without a key took the key off. The edit's crosspoint at the in point acts one frame after the point in a
+preview, and in an edit that AUTO REC joins to the one before. So a KEY CUT at the in point put the key on for one frame.
 
 Library entry points, as pointers in the text header (C arguments on the stack, result in D7): +4E descriptor, +52 string
 table, +5A show(payload, text), +66 trim limits, +6E recall(record, payload) for a register, +7A trans(lib, record, payload)
@@ -258,11 +290,11 @@ Commands, with the mixer's `sub` one higher (`49 11`, `2C 11`, `6C 81` ...):
 | `63 40 <bank bit:2>`, `63 44 ...`, `63 00 07 11` | What each bank can do; all zero is accepted |
 | `6C 80 00 83` | Status. Word at +6: 0F00 = busy. Word at +12: 00 idle, 20 events set up, 40 running. Word at +14: last effect learned on the device's panel, FFFF = none (0 makes the editor ask for effect 0 for ever) |
 | `2F 00 00 10 <banks:2>` / `2F 00 00 00 ...` | SWMEM opened / left |
-| `2E 00 <banks:2> ...` | Read your setting (STOR ED). Status must go busy (0800) and back |
+| `2E 00 <banks:2> <register:2>` | Read your panel into the register (the first STOR ED, event 0). Status must go busy (0800) and back |
 | `69 20 ...` / `6E 20 ...` / `69 10 ...` | Fetch learned effects; answered as empty |
 | `2C 20 00 00 <event>` | The event just entered, sent once at STOR ED |
 | `49 10 <part> <60 bytes>` | The events of the next preview or edit, in parts |
-| `2C 00 00 00 <banks:2> 00 00` | Set them up; busy, then state 20 |
+| `2C 00 00 00 <banks:2> <register:2>` | Put the register back on the panel and set the events up; busy, then state 20 |
 | `2C 10 <in:4> <out:4>` | Run them from this frame; state 40, idle after the out point |
 | `2C 1E`, `2C 1F` | Stop, clear |
 

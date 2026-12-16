@@ -50,14 +50,25 @@ Only what the record deck records goes on the tape. Previews, and edits that are
 
 ### Switcher and Mixer Events
 
-An edit can cut or fade the M/E, the key and the mixer's channels at set times.
+An edit can cut or mix M/E 1, turn its key on and off, fade the picture to black and cut or fade the mixer's channels at set times.
 
 1. Press SWMEM (SHIFT+MOD EVENT) for the switcher, or MXMEM (SHIFT+DEL EVENT) for the mixer.
-2. Press **F4** (SET EFF). On the switcher, pick M/E or KEY.
-3. Press CUT, or FADE and a length, or type a source number: 1 is R, 2-4 are P1-P3, 8 is AX1, 9 is AX2 and 10 is black or silence.
-4. Press **ENTER**, type the record time, then **SET IN** and **STOR ED**.
+2. Press **F4** (SET EFF). On the switcher, press **F1** (M/E 1).
+3. Pick the effect:
+   - Switcher: **F1** CUT or **F2** MIX takes the PVW bus. **F3** KEY CUT or **F4** KEY MIX turns the key on, and the next one turns it off. **F5** FADE BLK fades the picture to black, and the next one fades it up. Or type a source number for the PVW bus: 1 is R, 2-4 are P1-P3, 8 is AX1, 9 is AX2 and 10 is black.
+   - Mixer: **F1**-**F4** for CH-1 to CH-4, **F8** for all, or a source number. 10 is silence.
+4. Type a length for MIX, KEY MIX, FADE BLK and the mixer's fades. Press **ENTER**.
+5. Type the record time, then press **SET IN** and **STOR ED**.
 
-A second event on the key takes it off again. **BS** and **FS** step through the events, and **RET** leaves the menu.
+**BS** and **FS** step through the events, and **RET** leaves the menu.
+
+The key is AX1, the MAXINE!. It stays on until the next key event, also when the edit cuts to its source at the in point.
+
+At the first STOR ED of an edit's events, the switcher keeps its panel: M/E 1 and PVW, the next transition, the key, the fade to black and **KEY ON**. Before each preview and recording of the edit, it puts the panel back, and the events then run from there. Set up the panel first, then store the events. For example, put P3 on PVW, and a CUT event cuts to P3.
+
+- The switcher keeps one panel: that of the edit whose events you stored last. It forgets the panel when the app quits.
+- Without a kept panel, PVW holds R until a source number sets it.
+- After the edit, the panel stays as the events left it.
 
 ## AX1 and AX2
 
@@ -184,11 +195,11 @@ curl -d "pgm 3" http://127.0.0.1:8090/devices/E                 # put P2 on the 
 |---|---|---|
 | A | R | `play`, `stop`, `still`, `ff`, `rew`, `rec`, `cue FRAME`, `goto FRAME`, `eject`, `load` |
 | B, C, D | P1, P2, P3 | The same |
-| E | Switcher | `pgm N`, `pst N`, `cut`, `auto FRAMES`, `trans cut`, `trans mix`, `trans wipe`, `rate FRAMES` |
+| E | Switcher | `pgm N`, `pst N`, `cut`, `auto FRAMES`, `trans cut`, `trans mix`, `trans wipe`, `rate FRAMES`, `key 1`, `key 0`, `dsk 1`, `dsk 0` |
 | F | Audio mixer | `fader TRACK DB`, `mute TRACK 1`, `mute TRACK 0` |
 
 - `cue` winds the tape there, and `goto` jumps. Positions are frame counts from 00:00:00:00. 01:00:00:00 is frame 108000 in non-drop timecode and 107892 in drop-frame.
-- `pst` is the PVW bus.
+- `pst` is the PVW bus. `key` puts the key of M/E 1 on or takes it off. `dsk` is **KEY ON**.
 - Crosspoints are 1 for R, 2-4 for P1-P3, 8 for AX1, 9 for AX2 and 10 for black.
 - A fader at -90 is off. The desktop app's own faders don't move with remote changes.
 
