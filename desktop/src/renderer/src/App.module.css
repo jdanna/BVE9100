@@ -71,9 +71,14 @@
 .popOut:hover { background: var(--color-surface-3); color: var(--color-text-primary); }
 .dock { padding: 3px 10px; border-radius: var(--radius-sm); font-size: var(--font-size-xs); color: var(--color-text-secondary); }
 .dock:hover { background: var(--color-surface-3); color: var(--color-text-primary); }
-.grid, .one { flex: 1; min-height: 0; display: grid; grid-auto-rows: auto; align-content: start; gap: 1px; background: var(--color-border); }
-.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.grid[data-fill], .one[data-fill] { grid-auto-rows: minmax(0, 1fr); align-content: stretch; }
+.grid, .one, .pair { flex: 1; min-height: 0; display: grid; grid-auto-rows: auto; align-content: start; gap: 1px; background: var(--color-border); }
+.grid, .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 1x2: the source on the left, the recorder on the right */
+.pair [data-viewer='R'] { order: 2; }
+.pair[data-showing='P1'] [data-viewer]:not([data-viewer='R']):not([data-viewer='P1']),
+.pair[data-showing='P2'] [data-viewer]:not([data-viewer='R']):not([data-viewer='P2']),
+.pair[data-showing='P3'] [data-viewer]:not([data-viewer='R']):not([data-viewer='P3']) { display: none; }
+.grid[data-fill], .one[data-fill], .pair[data-fill] { grid-auto-rows: minmax(0, 1fr); align-content: stretch; }
 .one[data-showing='R'] [data-viewer]:not([data-viewer='R']), .one[data-showing='P1'] [data-viewer]:not([data-viewer='P1']),
 .one[data-showing='P2'] [data-viewer]:not([data-viewer='P2']), .one[data-showing='P3'] [data-viewer]:not([data-viewer='P3']) { display: none; }
 

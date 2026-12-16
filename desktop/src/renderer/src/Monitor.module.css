@@ -13,7 +13,10 @@
 /* no taller than the column leaves for the pictures (--pictures, App.tsx): half of it each in the grid, all of it and a row
    of controls alone; then narrower, still 4:3, in the cell's middle */
 [data-rows='2'] .picture { width: min(100%, max(120px, var(--pictures, 100vh) / 2 * 400 / 297)); }
-[data-rows='1'] .picture { width: min(100%, max(120px, (var(--pictures, 100vh) + 75px) * 400 / 297)); }
+[data-rows='1'] .picture { width: min(100%, max(120px, var(--pictures, 100vh) * 400 / 297)); }
+/* Controls off: only the pictures */
+[data-bare] .monitor { padding: 3px; gap: 0; }
+[data-bare] .monitor > :not(.picture) { display: none; }
 [data-fill] .picture { container-type: size; flex: 1; width: auto; min-height: 0; aspect-ratio: auto; background: none; }
 [data-fill] .picture canvas { inset: 0; margin: auto; width: min(100cqw, 100cqh * 400 / 297); height: min(100cqh, 100cqw * 297 / 400); background: #000; border-radius: var(--radius-sm); }
 .picture video { display: none; }
@@ -58,7 +61,6 @@
 .form .warn { color: var(--color-warning); }
 .form footer { display: flex; justify-content: flex-end; gap: var(--space-2); }
 
-.cut { gap: 3px; font-size: var(--font-size-xs); white-space: nowrap; cursor: pointer; }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
 .line .start { width: 84px; flex-shrink: 0; font-size: var(--font-size-xs); padding: 1px 4px; }
 

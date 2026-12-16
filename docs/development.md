@@ -160,7 +160,11 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   Each monitor's picture box always has the frame's shape, 400:297 (about 4:3). A divider between the editor and the column
   sets the column's width (`Settings.sideWidth`). Double-click it to go back to `sideWidth()` in `App.tsx`: what the display
   and keyboard leave when they fill the window's height. The editor's page is never wider than that (`editorWidth()`), and
-  the stage pads the rest with black, so the keyboard does not grow and squeeze the display. `--pictures` is the height the
+  the stage pads the rest with black, so the keyboard does not grow and squeeze the display. The divider goes no further
+  left than `widestColumn()`: past that the monitors are as large as the column's height allows, and only the padding grows.
+* The viewers have three layouts: 1, 1×2 (the editor's selected source, from `EmulatorState.selected`, left of the recorder)
+  and 2×2. **Controls** off (`viewers.controls`) hides everything but the pictures (`data-bare`). `--pictures` follows the
+  layout and the controls. `--pictures` is the height the
   column leaves for the pictures. A picture is no taller than its share of it, so it gets narrower, still 4:3, in the middle
   of its cell. In their own window, or with no display, the monitors fill their cells, and the 4:3 frame sits in the middle
   of each cell.

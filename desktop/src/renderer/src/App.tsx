@@ -35,7 +35,11 @@ function statusText(state: EmulatorState): string {
 
 /** px over and under the viewers' pictures in the column: the bar over them, two rows of monitor controls, the switcher and
  *  the mixer at its smallest */
-const besidePictures = (switcher: boolean, mixer: boolean): number => 34 + 1 + 85 + 75 + (switcher ? 185 : 0) + (mixer ? 264 : 0)
+const besidePictures = (switcher: boolean, mixer: boolean, layout: Layout = 'grid', controls = true): number => {
+  const rows = controls ? (layout === 'grid' ? 1 + 85 + 75 : 85) : layout === 'grid' ? 1 + 6 + 6 : 6 // a row's controls, or only its padding
+  return 34 + rows + (switcher ? 173 : 0) + (mixer ? 264 : 0)
+}
+type Layout = 'one' | 'pair' | 'grid'
 
 /** How wide the viewers, switcher and mixer are: what the display and keyboard leave when they fill the window's height.
  *  With no display: as wide as two rows of 4:3 viewers need to fill the height. cqw, cqh: the workspace's size. */
@@ -46,6 +50,14 @@ function sideWidth(display: boolean, keyboard: number, viewers: boolean, switche
 
 const MIN_SIDE = 500 // px: the switcher's width
 const MIN_EDITOR = 320 // px left to the editor when the divider is dragged
+
+/** The widest the column is of use, as a CSS length: the monitors as large as the column's height allows them. The divider
+ *  goes no further left. cqh: the workspace's height. */
+function widestColumn(layout: Layout, switcher: boolean, mixer: boolean, controls: boolean): string {
+  const fixed = besidePictures(switcher, mixer, layout, controls)
+  const tall = `(100cqh - ${fixed}px) / ${layout === 'grid' ? 2 : 1}` // a picture's height
+  return layout === 'one' ? `${tall} * 400 / 297 + 16px` : `${tall} * 800 / 297 + 33px`
+}
 
 /** The widest the editor's page is: the display and keyboard filling the window's height. The stage pads the rest, so a
  *  wider stage does not make the keyboard taller and the display smaller. */
@@ -238,6 +250,8 @@ export default function App(): JSX.Element | null {
   const monitorsOn = sections.players || sections.recorder
   const viewersHere = monitorsOn && !settings.viewers.out
   const panelsOn = sections.switcher || sections.mixer
+  const { single, pair } = settings.viewers
+  const viewLayout: Layout = single || !sections.recorder || !sections.players ? (single || !sections.players ? 'one' : 'grid') : pair ? 'pair' : 'grid'
   const toggle = (name: Section): void => setSettings({ ...settings, sections: { ...sections, [name]: !sections[name] } })
   // the files on the decks now take the new framing too; recordings keep the one they were made with
   // a deck's Center cut: for its file now and those loaded later; what is on the tape keeps its own
@@ -363,10 +377,10 @@ export default function App(): JSX.Element | null {
         {/* kept while hidden: the recorder takes its picture and sound from the players */}
         <div className={stageOn ? styles.side : styles.sideAlone} hidden={!panelsOn && !viewersHere} data-side
           style={{ ...(stageOn && { flexBasis: dragged ?? settings.sideWidth
-              ? `clamp(${MIN_SIDE}px, ${dragged ?? settings.sideWidth}px, max(${MIN_SIDE}px, 100cqw - ${MIN_EDITOR}px))`
+              ? `clamp(${MIN_SIDE}px, ${dragged ?? settings.sideWidth}px, max(${MIN_SIDE}px, min(100cqw - ${MIN_EDITOR}px, ${viewersHere ? widestColumn(viewLayout, sections.switcher, sections.mixer, settings.viewers.controls !== false) : '100cqw'})))`
               : sideWidth(sections.display, sections.keyboard ? keyboardShape : 0, viewersHere, sections.switcher, sections.mixer) }),
-            '--pictures': `calc(100cqh - ${besidePictures(sections.switcher, sections.mixer)}px)` } as React.CSSProperties}>
-          <Viewers sections={sections} fill={!stageOn} third={settings.third} viewers={settings.viewers} onChange={(viewers) => setSettings((s) => s && { ...s, viewers })}
+            '--pictures': `calc(100cqh - ${besidePictures(sections.switcher, sections.mixer, viewLayout, settings.viewers.controls !== false)}px)` } as React.CSSProperties}>
+          <Viewers sections={sections} fill={!stageOn} selected={state.selected} third={settings.third} viewers={settings.viewers} onChange={(viewers) => setSettings((s) => s && { ...s, viewers })}
             tools={<>
               {sections.recorder && <TapeTools state={state} onBlack={blackTape} onExport={() => setAsking(true)} />}
             </>}

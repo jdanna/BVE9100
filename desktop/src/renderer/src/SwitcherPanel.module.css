@@ -6,8 +6,8 @@
 .legend button { padding: 0 6px; font-family: inherit; line-height: 14px; color: #f2f2ee; background: #4b4c47; border-color: #8b8c86; }
 
 .button, .crosspoint { --cap: #f3f2ec; --low: #d3d2ca; color: #1d1d1b; font-family: inherit; font-size: 10px; line-height: 1.25; text-align: center; }
-.button { width: var(--key); height: var(--key); border-radius: 4px; background: linear-gradient(var(--cap), var(--low)); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 #00000026, 0 2px 2px #000a; }
-.crosspoint { position: relative; width: var(--key); height: var(--key); border-radius: 3px; background: linear-gradient(#e4e4de, #b4b4ac); box-shadow: inset 0 0 0 1px #ffffff80, inset 0 -4px 3px #00000030, 0 0 0 1px #24251f; }
+.button { width: var(--key); height: calc(var(--key) * 0.9); border-radius: 4px; background: linear-gradient(var(--cap), var(--low)); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 #00000026, 0 2px 2px #000a; }
+.crosspoint { position: relative; width: var(--key); height: calc(var(--key) * 0.9); border-radius: 3px; background: linear-gradient(#e4e4de, #b4b4ac); box-shadow: inset 0 0 0 1px #ffffff80, inset 0 -4px 3px #00000030, 0 0 0 1px #24251f; }
 .crosspoint span { position: absolute; inset: 4px 4px 7px; display: flex; align-items: center; justify-content: center; border-radius: 7px; background: radial-gradient(ellipse at 50% 40%, var(--cap) 45%, var(--low)); box-shadow: 0 0 2px #00000060; }
 .button:hover:enabled, .crosspoint:hover:enabled { filter: brightness(1.06); }
 .button:active:enabled, .crosspoint:active:enabled { transform: translateY(1px); filter: brightness(0.92); }

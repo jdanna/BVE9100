@@ -12,7 +12,8 @@ export interface Settings {
   /** what the third player's monitor shows: P3, or the MAXINE! on AX1 */
   third: 'P3' | 'AX1'
   /** the viewers, all in a grid or only one; out: in a window of their own */
-  viewers: { out: boolean; single: boolean; showing: Viewer }
+  /** single: one viewer (showing); pair: 1x2, the editor's source beside the recorder; neither: all of them, 2x2 */
+  viewers: { out: boolean; single: boolean; pair?: boolean; showing: Viewer; controls?: boolean }
   decklink: DecklinkSettings
   /** by deck (B, C, D): its files fill the 4:3 frame and lose their sides; otherwise they are letterboxed */
   centerCut: Record<string, boolean>

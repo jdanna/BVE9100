@@ -265,9 +265,10 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
               if (e.key === 'Enter') e.currentTarget.blur()
             }} />
         )}
-        <label className={`${ui.check} ${styles.cut}`} title="Center cut: 16:9 files fill the 4:3 frame and lose their sides. Off: they are letterboxed. For this player's file now and those loaded later; what is on the tape keeps its own.">
-          <input type="checkbox" checked={centerCut} onChange={(e) => onCenterCut(e.target.checked)} />Cut
-        </label>
+        <span className={styles.choice}>
+          <button aria-pressed={centerCut} title="Center cut: 16:9 files fill the 4:3 frame and lose their sides. Off: they are letterboxed. For this player's file now and those loaded later; what is on the tape keeps its own."
+            onClick={() => onCenterCut(!centerCut)}>Cut</button>
+        </span>
         <button className={ui.btnSmall} onClick={() => choose(platform.pickMedia())}>Load…</button>
         {tape && <button className={ui.btnSmall} onClick={() => onTape(null)}>Eject</button>}
       </div>

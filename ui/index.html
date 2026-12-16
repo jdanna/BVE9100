@@ -118,9 +118,10 @@
   #kbd .brand { position:absolute; left:749px; top:14px; width:378px; height:30px; margin:0; align-items:center; font-size:12px; letter-spacing:1px; white-space:nowrap; }
   #kbd.bbc .brand { left:430px; width:545px; top:77px; height:24px; }
   /* in the app the screen and keyboard fill their pane edge to edge */
-  body.embed #screenwrap { padding:0; } body.embed canvas#screen { border:0; border-radius:0; }
-  body.embed #kbdwrap { background:var(--panel); } body.embed #kbdwrap:has(.bbc) { background:#53554f; }
-  body.embed #kbd { margin:0 auto; padding:7px 8px 8px; border-radius:0; box-shadow:none; }
+  /* in the app: a slight frame round the screen and the keyboard, lighter than the page's own */
+  body.embed #screenwrap { padding:6px 6px 3px; } body.embed canvas#screen { border:3px solid #1c1c1c; border-radius:4px; }
+  body.embed #kbdwrap { padding:3px 6px 6px; background:#000; }
+  body.embed #kbd { margin:0 auto; padding:7px 8px 8px; border-radius:5px; box-shadow:0 4px 12px #000 inset, 0 1px 0 #444; }
   body.embed #kbd .brand { left:741px; top:11px; } body.embed #kbd.bbc .brand { left:422px; top:74px; }
   #kinds { display:flex; }
   #kinds[hidden], body.mobile #kinds { display:none; }
@@ -555,7 +556,7 @@ function layout(){
   } else {
     // natural size, shrunk only if it does not fit the window width or would take over 60% of the height
     // (with the screen hidden the keyboard has the window to itself, and may grow)
-    const embed=document.body.classList.contains('embed'), most=embed ? 1.5 : 1, edge=embed ? 0 : 20;
+    const embed=document.body.classList.contains('embed'), most=embed ? 1.5 : 1, edge=embed ? 12 : 20;
     kz=VIEW.screen ? Math.min(most, (W-edge)/kw, (most>1 ? 0.5 : 0.6)*H/kh)
                    : Math.min(1.5, (W-edge)/kw, (H-document.getElementById('top').offsetHeight-edge)/kh);
     if(!(kz>0 && isFinite(kz))) kz=1;   // keyboard hidden

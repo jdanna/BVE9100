@@ -16,13 +16,15 @@ interface Props {
   tools: React.ReactNode
   /** no display or keyboard beside the viewers: they fill the window */
   fill: boolean
+  /** the editor's selected source (EmulatorState.selected), for the 1x2 layout */
+  selected: number
   /** keys pressed in the viewers' own window, for the editor */
   onKey(event: KeyboardEvent): void
   children: React.ReactNode
 }
 
 /** The monitors, in the main window or in a window of their own, all four in a grid or one at a time */
-export default function Viewers({ viewers, onChange, third, sections, tools, fill, onKey, children }: Props): JSX.Element | null {
+export default function Viewers({ viewers, onChange, third, sections, tools, fill, selected, onKey, children }: Props): JSX.Element | null {
   const { out, single, showing } = viewers
   const [body, setBody] = useState<HTMLElement | null>(null)
   const latest = useRef({ viewers, onChange, onKey })
@@ -64,12 +66,21 @@ export default function Viewers({ viewers, onChange, third, sections, tools, fil
   const available = VIEWERS.filter((viewer) => (viewer === 'R' ? sections.recorder : sections.players))
   const one = available.includes(showing) ? showing : available[0]
   const alone = single || available.length === 1
+  // 1x2: the source the editor has selected, beside the recorder; the last player selected while the recorder is
+  const pair = !alone && !!viewers.pair && sections.recorder && sections.players
+  const fromEditor = ({ 2: 'P1', 3: 'P2', 4: 'P3', 8: third === 'AX1' ? 'P3' : undefined } as Partial<Record<number, Viewer>>)[selected]
+  const source = useRef<Viewer>('P1')
+  if (fromEditor) source.current = fromEditor
   const contents = (
     <>
       <header>
         <span className={styles.layouts} role="group" aria-label="Layout">
-          <button aria-pressed={single} title="One viewer" onClick={() => onChange({ ...viewers, single: true })}>1</button>
-          <button aria-pressed={!single} title="All viewers" onClick={() => onChange({ ...viewers, single: false })}>2×2</button>
+          <button aria-pressed={single} title="One viewer" onClick={() => onChange({ ...viewers, single: true, pair: false })}>1</button>
+          <button aria-pressed={!single && !!viewers.pair} title="The source selected on the editor, beside the recorder" onClick={() => onChange({ ...viewers, single: false, pair: true })}>1×2</button>
+          <button aria-pressed={!single && !viewers.pair} title="All viewers" onClick={() => onChange({ ...viewers, single: false, pair: false })}>2×2</button>
+        </span>
+        <span className={styles.layouts}>
+          <button aria-pressed={viewers.controls !== false} title="The monitors' controls. Off: only the pictures" onClick={() => onChange({ ...viewers, controls: viewers.controls === false })}>Controls</button>
         </span>
         <span className={styles.layouts} role="group" aria-label="Viewer shown">
           {available.map((viewer) => (
@@ -86,7 +97,7 @@ export default function Viewers({ viewers, onChange, third, sections, tools, fil
           </button>
         )}
       </header>
-      <main className={alone ? styles.one : styles.grid} data-showing={alone ? one : undefined} data-rows={alone ? 1 : 2} data-fill={out || fill || undefined}>{children}</main>
+      <main className={alone ? styles.one : pair ? styles.pair : styles.grid} data-showing={alone ? one : pair ? source.current : undefined} data-rows={alone || pair ? 1 : 2} data-bare={viewers.controls === false || undefined} data-fill={out || fill || undefined}>{children}</main>
     </>
   )
   if (!out) return <section className={fill ? styles.viewersFill : styles.viewers} hidden={!available.length} aria-label="Viewers">{contents}</section>

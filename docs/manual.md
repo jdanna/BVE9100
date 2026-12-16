@@ -6,8 +6,9 @@ Load a video on P1, P2 or P3. The timecode under a player is that of its first p
 
 Everything is NTSC: 720x486, 29.97 frames a second, interlaced, lower field first. All monitors show that frame at 4:3. A video keeps its true shape, also when its pixels are square, as in HD.
 
-- **Drag the divider** between the editor and the monitors to give either more width. Double-click it to give the editor its largest size again. The monitors size themselves to the height they have.
-- **16:9 videos** are letterboxed. Each player has its own **Cut** box (Center cut), beside its Load button. Turn it on to fill the frame with the video's middle and lose its sides. The video on that deck changes at once, and the player keeps the choice for the next video. Each recording keeps the framing it was made with. The recorder's monitor always shows the whole 4:3 frame.
+- **Drag the divider** between the editor and the monitors to give either more width. Double-click it to give the editor its largest size again. The monitors size themselves to the height they have. The divider stops where the monitors can grow no more.
+- **Viewer layouts:** **1** shows one monitor. **1×2** shows the source selected on the editor beside the recorder, so it follows your source keys. **2×2** shows all of them. Turn off **Controls** to hide the monitors' controls and keep only the pictures.
+- **16:9 videos** are letterboxed. Each player has its own **Cut** button (Center cut), beside its Load button. Turn it on to fill the frame with the video's middle and lose its sides. The video on that deck changes at once, and the player keeps the choice for the next video. Each recording keeps the framing it was made with. The recorder's monitor always shows the whole 4:3 frame.
 - **4:3 videos** fill the frame.
 - **NTSC videos** (720x486, or 720x480 from DV or DVD) go in line for line, so both fields stay as they were. A 720x480 picture has 4 black lines above it and 2 below.
 - **Progressive videos**, and HD, show each frame as two fields of the same moment.
