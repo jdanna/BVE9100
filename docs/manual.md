@@ -11,7 +11,22 @@ Everything is NTSC: 720x486, 29.97 frames a second, interlaced, lower field firs
 - **16:9 videos** are letterboxed. Each player has its own framing button beside its Load button: **LB** (letterbox) or **CUT** (center cut). Click it to switch. CUT fills the frame with the video's middle and loses its sides. The video on that deck changes at once, and the player keeps the choice for the next video. Each recording keeps the framing it was made with. The recorder's monitor always shows the whole 4:3 frame.
 - **4:3 videos** fill the frame.
 - **NTSC videos** (720x486, or 720x480 from DV or DVD) go in line for line, so both fields stay as they were. A 720x480 picture has 4 black lines above it and 2 below.
-- **Progressive videos**, and HD, show each frame as two fields of the same moment.
+- **Frame rates:** the frame rate of a video decides which of its pictures each field shows. The monitors, the program, the DeckLink output and the export all do the same:
+
+  | Video | Plays at | Fields |
+  |---|---|---|
+  | 29.97 interlaced NTSC | its own speed | line for line, its own two fields |
+  | 29.97p | its own speed | both fields from one picture |
+  | 59.94p | its own speed | each field from its own picture: true interlace |
+  | 23.976p, 23.976 PsF | its own speed | 2:3 pulldown: each picture gives 2 or 3 fields |
+  | 24p, 30p, 60p | 0.1 % slow | then as 23.976p, 29.97p and 59.94p |
+  | 25p, 50i, 50p (PAL) | its own speed | 50 fields a second; one field in about six shows twice |
+  | 29.97i HD (1080i) | its own speed | each field made a picture of its own, then as 59.94p |
+  | other rates, phone video | its own speed | each field shows the picture of its moment |
+
+  24, 30 and 60 frames a second play 0.1 % slow, as on a telecine: 24 becomes 23.976. Their sound plays 0.1 % slow too, so it stays in sync, and its pitch drops by as much. Such a video is 0.1 % longer on the tape: 10 s of 24p is 300 frames (10.01 s).
+
+  An interlaced HD video always gets a preview copy, with a picture for each field. On a busy computer the monitors can miss a picture now and then, and show the one before it. The export is always exact.
 
 **Black tape...** makes a tape for the recorder, black with timecode. Choose drop-frame or non-drop timecode to match the editor's own setting (INIT, MENU 1, FRAME CONTROL MODE). A capital D or N on the recorder's line means the two differ.
 

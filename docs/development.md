@@ -140,14 +140,76 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   numbers.
 * Fields: what is already in the frame goes in 1:1, with `imageSmoothingEnabled` off: the MAXINE! key, its captures, the bars,
   the tape and NTSC files. Each line stays a line of the same field. Cuts, dissolves, the key and fades work pixel by pixel,
-  so they keep the fields too. Other sources are drawn and exported as whole frames, so both fields come from the same moment.
-  Interlaced HD files are deinterlaced (yadif) for the export and for preview copies; a monitor draws a file that Chromium plays
-  directly as it decodes it.
+  so they keep the fields too. Which picture of another source each field shows goes by the source's frame rate: see Frame
+  rates below.
+* Frame rates: `src/shared/rate.ts` gives each file a plan, from ffprobe's `r_frame_rate`, `avg_frame_rate` and field order
+  (`ratePlan`, `planFor`). The lower field is the first, on the frame's odd lines from 0; the upper field is the second, on
+  the even lines, half a frame later.
+
+  | Source | Speed | Cadence | Slots a second |
+  |---|---|---|---|
+  | 29.97i NTSC (`isNtsc`) | 1 | `frame`: line for line, its own fields | 29.97 |
+  | 29.97p | 1 | `frame`: both fields from one picture (PsF) | 29.97 |
+  | 59.94p | 1 | `fields`: lower field picture 2n, upper 2n+1 | 59.94 |
+  | 23.976p, 23.976 PsF | 1 | `pulldown`: 2:3, AA BB BC CD DD | 23.976 |
+  | 24p | 1000/1001 | `pulldown` | 24 |
+  | 30p | 1000/1001 | `frame` | 30 |
+  | 60p | 1000/1001 | `fields` | 60 |
+  | 25p, 50i, 50p | 1 | `pal`: field F shows field floor(F × 1001 / 1200) of 50 | 50 |
+  | 29.97i, 30i not NTSC | 1 or 1000/1001 | `fields`, after yadif (`split`) | 59.94 or 60 |
+  | other rates, VFR | 1 | `nearest`: by time | 59.94 |
+
+  * A file is read as "slots": a steady stream at its plan's rate, where each slot shows the last picture that begins before
+    the slot's middle (`pictureFor`). Field F of a file (F = floor(2q), q its position in tape frames from its first picture)
+    shows slot `slotOf(plan, F)`. `slotsAt(plan, mid, speed)` gives the slots of a frame's two fields from the file's position
+    in the middle of the frame. Both fields of a still (speed 0) show the same picture, and so do those of `frame` plans at any
+    speed.
+  * Speed: 24, 30 and 60 play 1000/1001 slow, as a telecine's pull-down does, and become 23.976, 29.97 and 59.94. Their file
+    time is tape time × 1000/1001 (`fileSeconds`), and their length on the tape is 0.1 % longer (`tapeFrames`): 10 s of 24p
+    is 300 frames. The sound slows as much, and its pitch drops as much.
+  * PAL: no ratio of whole frames fits. The source counts as 50 fields a second: a 25p picture gives two fields of one moment,
+    50i its own fields in order, 50p a field for each picture. Of each 1200 output fields, 199 show the source field before
+    again, 6 or 7 fields apart. A field shown again in the other field of the frame needs to sit half a line higher or lower.
+    The source is progressive (25p, 50p) or is made so first (50i: yadif, a picture for each field), and its picture is
+    scaled to the frame whole, so each field's lines are taken from a full picture at their own height. Smooth motion
+    (minterpolate) was left out: it is slow and makes its own faults.
+  * Truly interlaced sources that are not NTSC (1080i, 50i) are `split`: yadif (`mode=send_field`) makes a picture of each
+    field, at twice the frame rate. 23.976 and 24 stored as fields are PsF and stay whole.
+  * Variable frame rate (`avg_frame_rate` more than 0.05 % from `r_frame_rate`, as from phones) and other rates go by the
+    timestamps: each field shows the picture of its moment.
+  * `test/rate.test.ts` checks the plans and the exact cadences; `test/export.test.ts` checks the fields that each kind of
+    source gives in the export.
 * `src/renderer/src/Players.tsx`, `follow.ts`: a video element per deck that keeps to the deck's position.
   A seek leaves the video with no picture (readyState 1) until the new frame is decoded, so the monitors, the program and
   the tape draw it through `drawLatest()` (`frameCanvas.ts`), which keeps its last picture: a fast scrub does not flash black. The monitor draws it
   through `conform()` on a canvas of the frame (`frameCanvas.ts`). Formats Chromium cannot play get a preview copy
-  (`src/main/media.ts`); NTSC files and keys keep their lines and fields there.
+  (`src/main/media.ts`); NTSC files and keys keep their lines and fields there. A copy keeps its file's own pictures and
+  times (its plan's rate; 59.94 for faster files), and a `split` file always gets one, with a picture for each field, as the
+  browser shows interlaced files as whole frames.
+* The plan in the renderer: the `Follower` plays a 24, 30 or 60 frame file at `playbackRate` × 1000/1001 and maps tape frames
+  to its time by that. `drawSource()` (`frameCanvas.ts`) draws a file of a `frame` plan as before (`drawLatest`). For the
+  others, `fields.ts` keeps each picture that the video element shows (`requestVideoFrameCallback`, with its `mediaTime`),
+  drawn into the frame by `conform()`, eight at a time. A frame is put together from the two pictures that `slotsAt` gives
+  its fields: the first drawn whole, then the second through a mask of the upper field's lines (`destination-in`), on a
+  canvas kept while the two do not change. Nothing is read back from the GPU.
+  * The frame is chosen by the deck's position, not by the picture the video shows: at tape position t, the frame of tape
+    frame floor(t + 0.5) (the pictures run half a frame ahead, `SHOW_LEAD`), with the file's position in its middle
+    (`midFrame`), as the export takes it. So the monitors, the program, the DeckLink output and the export agree. The tape
+    player takes each layer's position the same way.
+  * The upper field's picture is half a frame after the lower field's, and a picture comes up to a screen refresh after its
+    time. So such a file plays `FIELD_LEAD` (2 frames) further ahead, and its sound goes through a `DelayNode` of as much
+    (`sound.delay`), so that it stays with its picture. A still shows the picture that both fields of the still have.
+  * A picture that Chromium does not show (a busy main thread, or 50 pictures a second on a 60 Hz screen, where
+    `requestVideoFrameCallback` can miss one) is not kept: the field then takes the kept picture before it.
+  * Measured in the app under Xvfb (software drawing, 2026-12-15), playing P1 to the program and the DeckLink dump device: of
+    the frames dumped while playing, 59.94p 237 of 262 had both fields as the rule gives them, 23.976p 266 of 267, 24p 244 of
+    245, 59.94p played back from the record tape 241 of 263, 50p 300 of 358. The others were the first frame after the start,
+    or had one field from the picture before. (The still after the stop shows one picture in both fields, as a still does.)
+    A 50i file's preview copy (50p) fared worst, 177 of 451: Chromium showed only about 5 of each 6 of its pictures to
+    `requestVideoFrameCallback` there. The clicks of the test clips came 3 ms after their pictures (59.94p, 23.976p,
+    24p 0.1 % slow; 2 ms in the earlier measurement below). Keeping a picture took about 3 ms of the main thread, and putting a
+    frame together about 3 ms. The page's main thread was busy 92 % of the time with 59.94p, 67 % with 23.976p, and 87 % with
+    a 29.97p file drawn the old way; on a computer that draws with its GPU, these draws cost little.
 * `src/renderer/src/recordTape.ts` takes finished recordings from `GET /edits`, with the media that was loaded at the
   time. Nothing else writes to the tape.
 * `src/shared/tape.ts` works out what is on the tape at any moment: later recordings cover earlier ones on their tracks
@@ -177,7 +239,10 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   `src/shared/key.ts` places the capture on the tape by its time stamps.
   Composite = fill + background x (1 - key). `BVE_KEY_PORT` sets another port.
 * The export decodes the original files, mixes pictures (10-bit 4:2:2) and sound itself and encodes once. Its picture is the
-  frame: each file goes in by `conform()` (ffmpeg crop, scale and pad), NTSC files and keys without yadif. Colours are SMPTE
+  frame: each file goes in by `conform()` (ffmpeg crop, scale and pad), NTSC files and keys without yadif. A `PictureReader`
+  gives a file's slots (`settb` to the slots' time base, then `fps` at their rate, so that the rounding is the same wherever
+  a reader starts), and `weave()` puts the lines of two slots together where a frame's fields differ. The sound of a 24, 30
+  or 60 frame file is resampled to 48048 a second and played at 48000 (`asetrate`): 0.1 % slow, to the sample. Colours are SMPTE
   170M. ProRes 422 HQ is coded as two fields, bottom first (`prores_ks -flags +ildct`, also on the Mac, as VideoToolbox's
   ProRes is progressive). ffprobe calls that `field_order=bt`, as it does for Apple's own NTSC ProRes (`fiel` 2, 14); each
   frame says `interlaced_frame=1`, `top_field_first=0`. H.264 has the same lines, marked progressive, because the Mac's
