@@ -92,7 +92,7 @@ A Blackmagic DeckLink card can play what the recorder's monitor shows, to a real
 
 The card plays NTSC 525i59.94, 8-bit 4:2:2. It plays the app's own frame line for line, so the fields stay as they are. It plays what the recorder's monitor shows, **PGM** or **Tape**, also while the recorder is hidden.
 
-The card plays the sound with the picture, at 48 kHz. Channels 1 and 2 have what the loudspeakers play, left and right: the **1/2** and **3/4** buttons set them, and the monitor volume does not. Channels 3 to 6 have A1 to A4 of the program or the tape, as the monitor shows. Channels 7 and 8 are silent. A card with only 2 channels of sound gets channels 1 and 2. The light on the button is green while the card plays, and amber after an error. The app chooses the same card again the next time it starts. **Refresh** lists the cards again after you connect one.
+The card plays the sound with the picture, at 48 kHz. Channels 1 and 2 have what the loudspeakers play, left and right: the editor's monitor keys A1-A4 set them (see Monitor Keys), and the monitor volume does not. Channels 3 to 6 have A1 to A4 of the program or the tape, as the monitor shows. Channels 7 and 8 are silent. A card with only 2 channels of sound gets channels 1 and 2. The light on the button is green while the card plays, and amber after an error. The app chooses the same card again the next time it starts. **Refresh** lists the cards again after you connect one.
 
 ## GPI
 
@@ -129,6 +129,15 @@ Letters, digits and Space are the same positions on the Sony keyboard: A is P1, 
 | Numeric-pad . | 00 |
 
 Switch **F keys** to **Source** (Shift+Space) to use them as source keys: Esc is R, F1-F6 are P1-P6, F7 and F8 are AUX1 and AUX2, and F9 is BLACK. With Shift, each key does what it does in the other mode.
+
+### Monitor Keys
+
+The monitor row of the keyboard has the source keys R, P1-P6, AUX1, AUX2 and BLACK, then A1-A4. A source key selects the device that you monitor. A1-A4 select the channels that you hear on the loudspeakers.
+
+1. Press A1, A2, A3 or A4 to switch that channel on or off. Its lamp comes on when the channel plays.
+2. Look at the four dots next to the monitor volume on the mixer. They show the same channels as the lamps.
+
+A1 and A3 play on the left loudspeaker, A2 and A4 on the right. Two channels on the same side add. The editor starts with A1 and A2 on. The keys do not change the recording. DeckLink channels 1 and 2 follow them too.
 
 ### Search Dial
 

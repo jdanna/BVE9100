@@ -508,8 +508,8 @@ Httpd::Response Machine::handle(const Httpd::Request& r) {
         resp.status = ok ? 200 : 400; resp.body = ok ? "ok" : "unknown device or command";
     }
     else if (r.path == "/status") {
-        char b[320]; snprintf(b, sizeof b, "{\"cycles\":%llu,\"seconds\":%.2f,\"leds\":%u,\"source\":%d,\"drop_frame\":%s,\"realtime\":%s,\"gpi\":[%d,%d,%d,%d],\"gpi_count\":[%u,%u,%u,%u]}",
-            (unsigned long long)g_cycles, (double)g_cycles / CPU_HZ, misc->leds, dsc->selected_source(), editor_drop() ? "true" : "false", cfg_.realtime ? "true" : "false",
+        char b[320]; snprintf(b, sizeof b, "{\"cycles\":%llu,\"seconds\":%.2f,\"leds\":%u,\"source\":%d,\"audio\":%d,\"drop_frame\":%s,\"realtime\":%s,\"gpi\":[%d,%d,%d,%d],\"gpi_count\":[%u,%u,%u,%u]}",
+            (unsigned long long)g_cycles, (double)g_cycles / CPU_HZ, misc->leds, dsc->selected_source(), dsc->monitor_audio(), editor_drop() ? "true" : "false", cfg_.realtime ? "true" : "false",
             gpi_on_[0], gpi_on_[1], gpi_on_[2], gpi_on_[3], gpi_count_[0], gpi_count_[1], gpi_count_[2], gpi_count_[3]);
         resp.type = "application/json"; resp.body = b;
     }

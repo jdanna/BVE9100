@@ -32,9 +32,10 @@
 .mute { width: 42px; padding: 1px 0; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font-size: var(--font-size-xs); color: var(--color-text-secondary); }
 .muted { composes: mute; background: var(--color-error); border-color: var(--color-error); color: #fff; }
 
-.pair { display: flex; border: 1px solid #666; border-radius: var(--radius-sm); overflow: hidden; }
-.pair button { padding: 1px 3px; font-size: var(--font-size-xs); color: var(--color-text-label); }
-.pair button[aria-pressed='true'] { background: var(--color-accent); color: #fff; }
+.heard { display: flex; align-items: center; gap: 3px; padding: 0 2px; }
+/* as the lamps on the editor's keys */
+.heard i { width: 7px; height: 7px; border-radius: 50%; background: #3a1a12; box-shadow: 0 0 1px #000 inset; }
+.heard i[data-on] { background: #ff4a24; box-shadow: 0 0 6px 1px #ff6a3c; }
 
 .patch { margin: var(--space-2); border-collapse: collapse; font-size: var(--font-size-xs); color: var(--color-text-label); text-align: center; }
 .patch th { font-weight: 600; padding: 1px 0; }

@@ -31,7 +31,7 @@ Dsc63::Dsc63(IrqController* irq) : keyboard("DSC63.KBD", irq, 3), printer("DSC63
 // Keyboard registers read with 'R': 'Z' (0x5A) keyboard type, 'H' / 'G' (0x48 / 0x47) the two bytes of its ROM version
 // (V1.000; the real number is not known), 0x60-0x62 a second keyboard (none). The self-test fails any type but 1 and 2.
 uint8_t Dsc63::keyboard_read_reg(uint8_t reg) { return reg == 0x5A ? kbd_type : reg == 0x48 ? 0x10 : 0; }
-void Dsc63::reset() { keyboard.reset(); printer.reset(); dial_ = 0; dial_mode_ = 3; lamp_src_ = 0; lamp_audio_ = 0; }
+void Dsc63::reset() { keyboard.reset(); printer.reset(); dial_ = 0; dial_mode_ = 3; lamp_src_ = 0; lamp_audio_ = -1; }
 // The dial counter lives at mailbox offset 0x102 (0x0D01CB02); the offset word at 0x0D01CBE0 points at it.
 static constexpr uint32_t DIAL_PTR = 0x1CBE0, DIAL_OFS = 0x100, DIAL_CNT = 0x1CA02 + DIAL_OFS;
 void Dsc63::set_palette(int i, uint8_t r, uint8_t g, uint8_t b) {

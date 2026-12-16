@@ -151,7 +151,7 @@ export default function App(): JSX.Element | null {
   const mixer = state?.devices.find((d): d is Mixer => d.kind === 'mixer')
   useEffect(() => {
     if (!settings) return
-    sound.update(mixer, settings.mixer)
+    sound.update(mixer, settings.mixer, state?.monitor ?? -1)
     link.current.sync(state?.ready && mixer ? mixer.port : null, settings.mixer)
   }, [state, settings?.mixer])
 
@@ -212,7 +212,7 @@ export default function App(): JSX.Element | null {
           const { project } = opened
           if (recordTape.state.unsaved && !confirm('The tape in the recorder has recordings that are not saved as a project. Replace it?')) return
           recordTape.opened(opened.file, project)
-          setSettings((s) => s && { ...s, tapes: project.tapes, mixer: { ...project.mixer, monitor: s.mixer.monitor, pair: s.mixer.pair } })
+          setSettings((s) => s && { ...s, tapes: project.tapes, mixer: { ...project.mixer, monitor: s.mixer.monitor } })
         }))
       } else {
         const project: Project = { app: 'bve9100', version: 1, tape, tapes: now.tapes, mixer: now.mixer }

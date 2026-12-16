@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
-import { CHANNELS, CROSSPOINT_NAMES, CROSSPOINT_PORTS, FADER_MAX, FADER_OFF, monitorPairs, routed, STRAIGHT, toggleRoute } from '@shared/mix'
+import { CHANNELS, CROSSPOINT_NAMES, CROSSPOINT_PORTS, FADER_MAX, FADER_OFF, monitorChannels, routed, STRAIGHT, toggleRoute } from '@shared/mix'
 import type { EmulatorState, Mixer, MixerSettings, Tape } from '@shared/types'
 import Help, { Numbers } from './Help'
 import { sound } from './sound'
@@ -31,6 +31,7 @@ interface Props {
 /** The controls of the audio mixer. What each channel takes (the crosspoints) is up to the editor. */
 export default function MixerPanel({ state, settings, tapes, onChange }: Props): JSX.Element {
   const mixer = state.devices.find((d): d is Mixer => d.kind === 'mixer')
+  const heard = monitorChannels(state.monitor)
   const bars = useRef<(HTMLDivElement | null)[]>([])
 
   useEffect(() => {
@@ -157,15 +158,9 @@ export default function MixerPanel({ state, settings, tapes, onChange }: Props):
               {meter(CHANNELS + 1, 'R')}
             </div>
             <span className={styles.value}>{Math.round(settings.monitor * 100)}%</span>
-            <span className={styles.pair} role="group" aria-label="Monitor channels">
-              {(['1/2', '3/4'] as const).map((pair, index) => (
-                <button key={pair} aria-pressed={monitorPairs(settings)[index]} aria-label={`Monitor A${pair.replace('/', ' and A')}`} title={`A${pair.replace('/', ' left, A')} right, on or off; with both on they add; not recorded`}
-                  onClick={() => onChange(({ pair: _, ...s }) => {
-                    const pairs = monitorPairs(s)
-                    pairs[index] = !pairs[index]
-                    return { ...s, pairs }
-                  })}>{pair}</button>
-              ))}
+            <span className={styles.heard} role="img" aria-label={`On the loudspeakers: ${heard.flatMap((on, c) => (on ? [`A${c + 1}`] : [])).join(', ') || 'nothing'}`}
+              title="A1-A4 on the loudspeakers: the editor's monitor keys A1-A4 set them. A1 and A3 are left, A2 and A4 right. Not recorded">
+              {heard.map((on, channel) => <i key={channel} data-on={on || undefined} />)}
             </span>
           </div>
         </div>

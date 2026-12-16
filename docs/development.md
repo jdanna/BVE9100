@@ -302,7 +302,12 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   checks the list, the dump, the colours, that the lines of the two fields arrive apart, and the sound. SDK headers: `vendor/decklink`. Tested without a card on Linux, and
   under Wine for the listing (2026-12-15). Real cards: the picture on Windows.
 * DeckLink sound: 48 kHz, 8 channels of signed 32-bit samples, interleaved (`shared/decklink.ts`). 1-2: the loudspeakers'
-  left and right (`sound.ts`'s `sides`), so the 1/2 and 3/4 buttons and PGM or Tape count, but not the monitor volume.
+  left and right (`sound.ts`'s `sides`), so the monitor keys A1-A4 and PGM or Tape count, but not the monitor volume.
+* The loudspeakers play the channels whose monitor keys A1-A4 are lit on the editor. The emulator reads the lamps from
+  the keyboard's 'L' command (`Dsc63::monitor_audio()`) and reports them in `/status` as `audio`, bits 0-3 for A1-A4.
+  The value is -1 until the editor sends one: the firmware starts with A1 and A2 on, but lights no audio lamp before the
+  first key press, so `monitorChannels()` in `shared/mix.ts` takes -1 as A1 and A2. `EmulatorState.monitor` carries the
+  value to `sound.ts` and to the four dots on the mixer. The old 1/2 and 3/4 buttons (`MixerSettings.pairs`) are gone.
   3-6: A1-A4 after the faders, or the tape's four tracks, by the same choice as the loudspeakers (`monitorSources()`, with E-E).
   7-8: silent. A card that can't play 8 channels plays 1-2. The `AudioContext` runs at 48 kHz, so nothing is resampled.
   `decklinkTap.worklet.ts`, an `AudioWorkletNode` on those 8 channels, sends blocks of 512 sample frames (10.7 ms) while

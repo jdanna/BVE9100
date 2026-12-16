@@ -50,8 +50,9 @@ private:
     uint8_t regs_[0x800] = {0};
     int16_t dial_ = 0;
     int dial_mode_ = 3;             // 0 SHTL, 1 JOG, 2 DMC, 3 off
-    int lamp_src_ = 0, lamp_audio_ = 0;
+    int lamp_src_ = 0, lamp_audio_ = -1;  // -1: the editor has sent no audio lamps yet (it starts with A1 and A2 on)
 public:
     int selected_source() const { return lamp_src_; }   // by the source key's lamp: 1 R, 2-7 P1-P6, 8 AUX1, 9 AUX2, 10 BLACK; 0 none
+    int monitor_audio() const { return lamp_audio_; }   // the monitor keys A1-A4 that are lit: bits 0-3; -1 none sent yet
 private:
 };

@@ -1,4 +1,4 @@
-import type { AudioBus, Mixer, MixerSettings, Ramp } from './types'
+import type { AudioBus, Mixer, Ramp } from './types'
 
 // How the program is put together from the decks: the same rules for the live mix and for the tape.
 
@@ -55,7 +55,9 @@ export const progressNow = (progress: number, frames: number, age: number): numb
 
 export const mixerProgress = (mixer: Mixer): number => (mixer.in_transition ? mixer.progress : 0)
 
-/** Which pairs are on the loudspeakers: A1/A2, A3/A4 */
-export function monitorPairs(settings: MixerSettings): [boolean, boolean] {
-  return settings.pairs ?? [settings.pair !== '3/4', settings.pair === '3/4']
-}
+/** The editor starts with A1 and A2 on, and sends no lamps for them until a monitor key A1-A4 is pressed */
+export const MONITOR_START = 0b0011
+
+/** Which of A1-A4 play on the loudspeakers: the lamps of the editor's monitor keys A1-A4 (bits 0-3; -1: none sent yet) */
+export const monitorChannels = (lamps: number): boolean[] =>
+  Array.from({ length: CHANNELS }, (_, channel) => (((lamps < 0 ? MONITOR_START : lamps) >> channel) & 1) === 1)

@@ -19,6 +19,8 @@ interface Status {
   realtime: boolean
   /** missing from older emulators */
   source?: number
+  /** the monitor keys A1-A4 that are lit, bits 0-3; -1 none sent yet */
+  audio?: number
   drop_frame?: boolean
 }
 
@@ -59,6 +61,7 @@ export class Emulator {
   private ready = false
   private devices: Device[] = []
   private selected = 0
+  private monitor = -1
   private dropFrame: boolean | null = null
   private at = 0
   private sent = ''
@@ -76,7 +79,7 @@ export class Emulator {
   }
 
   get state(): EmulatorState {
-    return { phase: this.phase, port: this.port, ready: this.ready, selected: this.selected, dropFrame: this.dropFrame, at: this.at, devices: this.devices }
+    return { phase: this.phase, port: this.port, ready: this.ready, selected: this.selected, monitor: this.monitor, dropFrame: this.dropFrame, at: this.at, devices: this.devices }
   }
 
   private set(phase: EmulatorPhase): void {
@@ -85,6 +88,7 @@ export class Emulator {
       this.ready = false
       this.devices = []
       this.selected = 0
+      this.monitor = -1
       this.dropFrame = null
     }
     this.publish()
@@ -212,6 +216,7 @@ export class Emulator {
         if (status && (this.phase === 'starting' || this.phase === 'running' || this.phase === 'external')) {
           this.ready = status.realtime
           this.selected = status.source ?? 0
+          this.monitor = status.audio ?? -1
           this.dropFrame = status.drop_frame ?? null
           this.devices = devices || []
           this.at = at

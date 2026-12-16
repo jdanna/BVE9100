@@ -1,5 +1,5 @@
 import { TONE_HZ, TONE_PEAK } from '@shared/bars'
-import { BARS_CROSSPOINT, CHANNELS, CROSSPOINT_PORTS, dbToGain, mixerProgress, monitorPairs, stereoSide, STRAIGHT, trackGain } from '@shared/mix'
+import { BARS_CROSSPOINT, CHANNELS, CROSSPOINT_PORTS, dbToGain, mixerProgress, monitorChannels, stereoSide, STRAIGHT, trackGain } from '@shared/mix'
 import type { AudioBus, Mixer, MixerSettings } from '@shared/types'
 import { DECKLINK_CHANNELS, DECKLINK_SAMPLE_RATE } from '@shared/decklink'
 import tapUrl from './decklinkTap.worklet.ts?worker&url'
@@ -18,10 +18,10 @@ interface Input {
 }
 
 /**
- * The audio mixer: deck tracks > patch and crosspoints > faders A1-A4 > loudspeakers, which have A1 and A2 or A3 and A4, or
- * the same tracks of the record tape. The DeckLink output has 8 channels (shared/decklink.ts): the loudspeakers' left and
- * right before their volume, then A1-A4 of the mixer or of the tape, as the loudspeakers have them but without the pair
- * buttons, then 2 silent. It runs at the DeckLink's 48 kHz, so its sound goes as it is.
+ * The audio mixer: deck tracks > patch and crosspoints > faders A1-A4 > loudspeakers, which have the channels that the
+ * editor's monitor keys A1-A4 light (A1 and A3 left, A2 and A4 right), or the same tracks of the record tape. The DeckLink output has 8 channels (shared/decklink.ts): the loudspeakers' left and
+ * right before their volume, then A1-A4 of the mixer or of the tape, as the loudspeakers have them but without the monitor
+ * keys, then 2 silent. It runs at the DeckLink's 48 kHz, so its sound goes as it is.
  */
 class Sound {
   private ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: DECKLINK_SAMPLE_RATE })
@@ -29,7 +29,7 @@ class Sound {
   private faders: GainNode[] = []
   private monitor: GainNode
   private sides: GainNode[]
-  /** by channel or tape track: on the loudspeakers, or not while the other pair is */
+  /** by channel or tape track: on the loudspeakers, or not (the editor's monitor keys A1-A4) */
   private pairs: { program: GainNode[]; tape: GainNode[] }
   private listening: { program: GainNode[]; tape: GainNode[] }
   /** the DeckLink output's channels, and by channel or tape track what goes on 3-6 */
@@ -222,7 +222,8 @@ class Sound {
     }
   }
 
-  update(mixer: Mixer | undefined, settings: MixerSettings): void {
+  /** `monitor`: the editor's monitor keys A1-A4 that are lit (EmulatorState.monitor) */
+  update(mixer: Mixer | undefined, settings: MixerSettings, monitor: number): void {
     const from = mixer?.pgm ?? NOTHING
     const to = mixer?.to ?? NOTHING
     const progress = mixer ? mixerProgress(mixer) : 0
@@ -235,8 +236,8 @@ class Sound {
     for (let channel = 0; channel < CHANNELS; channel++) {
       this.glide(this.faders[channel].gain, settings.mute[channel] ? 0 : dbToGain(settings.fader[channel]))
     }
-    const pairs = monitorPairs(settings)
-    for (const pair of Object.values(this.pairs)) pair.forEach((on, channel) => this.glide(on.gain, pairs[channel < 2 ? 0 : 1] ? 1 : 0))
+    const heard = monitorChannels(monitor)
+    for (const pair of Object.values(this.pairs)) pair.forEach((on, channel) => this.glide(on.gain, heard[channel] ? 1 : 0))
     this.glide(this.monitor.gain, settings.monitor ** 2)
   }
 
