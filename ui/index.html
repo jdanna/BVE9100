@@ -376,7 +376,7 @@ function mk(k, def=true){
   const wire=(fn)=>fn?WIRE[fn]:null;
   const tip=[]; if(k.fn) tip.push(`${k.fn} = ${wire(k.fn)}`); if(k.shift) tip.push(`SHIFT: ${k.shift} = ${wire(k.shift)}`); if(k.ctrl) tip.push(`CTRL: ${k.ctrl} = ${wire(k.ctrl)}`);
   d.title=k.mod?`hold ${k.mod.toUpperCase()} for the next key`:tip.join('\n');
-  d.onclick=(e)=>{
+  const press=(e)=>{
     if(k.mod){ if(k.mod==='shift'){shift=!shift;} else {ctrl=!ctrl;} refreshMods(); return; }
     // the computer's Shift or Ctrl held while a key is clicked counts as the on-screen SHIFT or CTRL
     let fn=k.fn;
@@ -386,6 +386,9 @@ function mk(k, def=true){
     send(code);
     d.classList.add('down'); setTimeout(()=>d.classList.remove('down'),150);
   };
+  d.onclick=press;
+  // On a Mac, Ctrl with a click is a right click: no click event comes, only this one (a real right click has button 2)
+  d.oncontextmenu=(e)=>{ if(e.ctrlKey && e.button===0){ e.preventDefault(); press(e); } };
   d.dataset.mod=k.mod||''; if(k.px) d.style.width=k.px+'px';
   d.wires=[k.fn,k.shift,k.ctrl].map(fn=>fn&&WIRE[fn]).filter(Boolean);
   if(def){ const c=k.fn&&WIRE[k.fn]; if(c && !KEYDEF[c]) KEYDEF[c]=k; }
