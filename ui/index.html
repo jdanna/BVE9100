@@ -541,7 +541,7 @@ let lastScr=null, previewPal=null;   // previewPal: palette editor preview (6-bi
 // Mobile layout (see the body.mobile styles): a touch screen. A desktop browser keeps the full keyboard at any size.
 const COARSE=window.matchMedia('(pointer: coarse)');
 let VIEW={screen:true, keyboard:'full'};   // keyboard: 'full' | 'mini' | 'bbc' | 'off'
-const EMBED=!window.BVE_WEB && new URLSearchParams(location.search).has('embed');
+const EMBED=new URLSearchParams(location.search).has('embed');
 let lastKz=0;   // the keyboard's zoom at the last layout (0: not the mobile layout)
 function layout(){
   const W=window.innerWidth, H=window.innerHeight, mobile=COARSE.matches;
@@ -810,8 +810,9 @@ async function tick(){
   try{ const scr=await fetch('/screen').then(r=>r.json()); lastScr=scr; render(scr); updateLamps(scr.lamps); }catch(e){}
 }
 // Which parts show. On its own page the keyboard's layout is picked in the top bar and remembered in this
-// browser; the desktop app (desktop/) loads the page as /?embed, which has no top bar: the app has
-// those controls in its own, works them with messages, and is told their state and the keyboard's shape.
+// browser. The desktop app (desktop/) loads the page as /?embed, and the web version as editor.html?embed. That has no
+// top bar: the app has those controls in its own, works them with messages, and is told their state and the keyboard's
+// shape.
 const KINDS=['full','mini','bbc'];
 function setView(v){
   VIEW={screen:v.screen!==false, keyboard:[...KINDS,'off'].includes(v.keyboard) ? v.keyboard : 'full'};
@@ -829,7 +830,6 @@ function setView(v){
 }
 function tellApp(message){ if(EMBED && window.parent!==window) window.parent.postMessage(message,'*'); }
 (function(){
-  if(window.BVE_WEB) return;
   const kinds=document.getElementById('kinds'), toggle=document.getElementById('kbdtoggle');
   let kind='full', off=false;
   const own=()=>{ toggle.textContent=off ? 'Show keyboard' : 'Hide keyboard'; setView({keyboard:off ? 'off' : kind}); };
@@ -920,7 +920,7 @@ const PRESETS=[['Sony factory',SONY_PAL], ...TUESDAY.map(([n,c,a])=>[n,schemePal
   sel.onchange=()=>{ if(sel.value==='') return; cur=PRESETS[+sel.value][1].map(v=>v.slice()); show(); preview(); say(`Previewing "${PRESETS[+sel.value][0]}". Inject to keep it.`); sel.value=''; };
   document.getElementById('palinject').onclick=async()=>{
     try{ const r=await fetch('/palette',{method:'POST',body:cur.flat().join(' ')}); if(!r.ok) throw new Error(await r.text());
-      stored=(await r.json()).pal; previewPal=null; say(window.BVE_WEB ? 'Injected into SRAM. This browser keeps it.' : EMBED ? 'Injected into SRAM. It is saved when the emulator stops.' : 'Injected into SRAM. Stop the emulator with Ctrl-C to save it to work/run/sram.bin.'); }
+      stored=(await r.json()).pal; previewPal=null; say(EMBED ? 'Injected into SRAM. It is saved when the emulator stops.' : 'Injected into SRAM. Stop the emulator with Ctrl-C to save it to work/run/sram.bin.'); }
     catch(e){ say('Inject failed: '+e.message,true); }
   };
   document.getElementById('palreload').onclick=load;
@@ -932,7 +932,6 @@ const PRESETS=[['Sony factory',SONY_PAL], ...TUESDAY.map(([n,c,a])=>[n,schemePal
 // ---- GPI lamps: the four GPI outputs from /status; a pulse lights its lamp for at least 300 ms (the editor's pulses can
 // be shorter than the poll)
 (function(){
-  if(window.BVE_WEB) return;
   const box=document.getElementById('gpibox'), lamps=[...box.querySelectorAll('i')], until=[0,0,0,0]; let counts=null, told='';
   async function poll(){
     try{ const st=await fetch('/status',{cache:'no-store'}).then(r=>r.json());
