@@ -187,7 +187,9 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   times (its plan's rate; 59.94 for faster files), and a `split` file always gets one, with a picture for each field, as the
   browser shows interlaced files as whole frames.
 * The plan in the renderer: the `Follower` plays a 24, 30 or 60 frame file at `playbackRate` × 1000/1001 and maps tape frames
-  to its time by that. `drawSource()` (`frameCanvas.ts`) draws a file of a `frame` plan as before (`drawLatest`). For the
+  to its time by that. It eases a video that drifts by 3 % of its speed at most: `preservesPitch` is off, so the ear hears
+  easing as pitch. It starts a video ahead by what a start takes (learnt at each start, 25 ms at first), so that the video
+  need not catch up after it starts. `drawSource()` (`frameCanvas.ts`) draws a file of a `frame` plan as before (`drawLatest`). For the
   others, `fields.ts` keeps each picture that the video element shows (`requestVideoFrameCallback`, with its `mediaTime`),
   drawn into the frame by `conform()`, eight at a time. A frame is put together from the two pictures that `slotsAt` gives
   its fields: the first drawn whole, then the second through a mask of the upper field's lines (`destination-in`), on a
@@ -249,17 +251,31 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   encoder cannot code fields. `desktop/test/export.test.ts` checks every frame and sample of a tape made of numbered pictures,
   where 16:9, 4:3 and NTSC files go, and that the lines of NTSC files come out as they went in.
 * `src/renderer/src/program.ts` composes what the recorder's monitor shows (PGM or Tape) on a 720x486 canvas, once for each
-  screen refresh while anything wants it: the recorder, and the DeckLink output, which plays it while the recorder is hidden too.
+  screen refresh while anything wants it: the recorder while it is on screen, and the DeckLink output, which plays it while
+  the recorder is hidden too. A monitor that is not on screen (another layout, a minimized window) does not draw
+  (`onScreen()`, `frameCanvas.ts`). `drawLatest` draws a video again only when it shows a new picture or the screen
+  refreshes, so a paused file costs nothing. The tape player draws its picture only when the program asks for it.
+  Nothing reads the program's canvas back to main memory: on a GPU, that made each draw of a video into it a copy back
+  from the GPU (see `docs/research/performance-audit.md`).
   `src/shared/monitor.ts` switches it by itself from the editor's state: Tape while the recorder records, PGM for the rest
   (a preview, a new source, the end of an edit after its post-roll) (E-E: the program on the tracks it records). Source and switcher changes during an edit, and for
   1.5 s after it, are the editor's own and do not count. It also chooses what the loudspeakers have.
 * DeckLink output: `src/main/decklink.ts` runs `bve-decklink` (`src/decklink/bve_decklink.cpp`, built by CMake beside the
   emulator), which plays NTSC 525i59.94, 8-bit 4:2:2, by the Desktop Video SDK's scheduled playback. `decklinkFeed.ts` sends it
-  `program.ts`'s canvas at 30000/1001 a second as 720x486 RGBA, as it is: line for line, so the fields stay as they are. NTSC
-  plays the lower field first, as the frame has it. Its stdin takes packets
-  with a 16-byte header: `BVDF` frames, `BVDA` sound and `BVDC` commands (`decklink list|<name>|off`). It answers with `BVE_DECKLINK_*` lines,
-  as MAXINE! Studio's emulator does with `MAXINE_DECKLINK_*`, whose device code it copies. The newest frame wins, and the device
-  shows the last one again when none is new. `BVE_DECKLINK_LIST=1` lists the devices and exits (the app uses it while the
+  `program.ts`'s canvas at 30000/1001 a second, as it is: line for line, so the fields stay as they are. NTSC
+  plays the lower field first, as the frame has it. The GPU converts the canvas to UYVY (`uyvyReader.ts`, WebGL2) with the
+  integer Rec. 601 studio-range formula of `convert()` in `bve-decklink` (Y 16-235, C 16-240), the same to the bit, and
+  reads it back into a pixel buffer without a wait. Where WebGL2 fails, it sends RGBA from a copy of the canvas, and
+  `bve-decklink` converts it. While the deck on the program plays, each of its frames goes once, in the screen frame after
+  the deck passes the middle of the frame (`program.rollingFrame()`); else a clock of 30000/1001 takes the screen frames.
+  Its stdin takes packets
+  with a 16-byte header: `BVDY` UYVY frames, `BVDF` RGBA frames, `BVDA` sound and `BVDC` commands (`decklink list|<name>|off`).
+  A frame's header has its age: the µs since the picture's moment (one screen refresh after it is drawn, as a player's
+  picture is the one for the next refresh). It answers with `BVE_DECKLINK_*` lines,
+  as MAXINE! Studio's emulator does with `MAXINE_DECKLINK_*`, whose device code it copies. Its `Picture` keeps up to 4
+  pictures by their moments. It averages where the moments fall in the card's frames, and holds the pictures so that they
+  become due in the middle of a card frame, and no sooner than nearly all of them came in lately. So a picture that comes a
+  few ms early or late still goes in its own frame. The device shows the last one again when none is due. `BVE_DECKLINK_LIST=1` lists the devices and exits (the app uses it while the
   program is not running). `BVE_DECKLINK_DUMP=<file>` adds a device `dump` that writes the frames to a file
   (`ffplay -f rawvideo -pixel_format uyvy422 -video_size 720x486 -framerate 30000/1001 <file>`), and the sound to `<file>.pcm`
   (`ffplay -f s32le -ar 48000 -ch_layout 7.1 <file>.pcm`). `desktop/test/decklink.test.ts`
@@ -270,12 +286,14 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   3-6: A1-A4 after the faders, or the tape's four tracks, by the same choice as the loudspeakers (`monitorSources()`, with E-E).
   7-8: silent. A card that can't play 8 channels plays 1-2. The `AudioContext` runs at 48 kHz, so nothing is resampled.
   `decklinkTap.worklet.ts`, an `AudioWorkletNode` on those 8 channels, sends blocks of 512 sample frames (10.7 ms) while
-  the output plays, as `BVDA` packets. In place of the sequence number, their header has the µs until the app's loudspeakers
-  play the block's last sample (`getOutputTimestamp()`), less one screen refresh: a player shows each picture as its sound is
-  heard, and the canvas has the picture of the next refresh. `bve-decklink` plays the sound by the SDK's timestamped audio
+  the output plays, as `BVDA` packets. The blocks go back to the worklet to be filled again, so the audio thread makes no
+  garbage. In place of the picture's age, their header has the µs until the app's loudspeakers
+  play the block's last sample (`getOutputTimestamp()`): a player shows each picture as its sound is heard, and a picture's
+  moment is when it is on screen. `bve-decklink` plays the sound by the SDK's timestamped audio
   (`ScheduleAudioSamples` with a stream time at 48 kHz), on the same timeline as the pictures: picture n starts at sample
-  frame 8008 n / 5. Its `Timeline` maps the program's clock to that timeline by the pictures the card takes, and puts each
-  block at the time it came in plus its lead. The sound card's clock and the DeckLink's differ a little. The place is
+  frame 8008 n / 5. Its `Timeline` maps the program's clock to that timeline by the pictures the card takes and how long
+  `Picture` holds them, and puts each block at the time it came in plus its lead. When the hold changes, the sound moves
+  with it at once. The sound card's clock and the DeckLink's differ a little. The place is
   averaged: more than 2 ms off, it is put right one sample frame at a time (the one that differs least from the next is
   dropped or played twice, at most 1 in 1200); more than 60 ms off, or the first block after a pause of 200 ms, it goes to
   its place at once (silence put in, or the late part dropped). While no sound comes, the pictures bring silence.
