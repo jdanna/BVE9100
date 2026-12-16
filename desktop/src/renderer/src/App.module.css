@@ -46,6 +46,11 @@
 
 @media (max-width: 1320px) { .title { display: none; } .topbar { grid-template-columns: 1fr auto; } }
 @media (max-width: 1140px) { .toggle { padding: 3px 5px; } .layouts button { padding: 2px 6px; } }
+/* a phone (the web version; the desktop window is never this narrow): the bar scrolls sideways, as the editor's keyboard does */
+@media (max-width: 760px) {
+  .topbar { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; }
+  .left, .right { flex-shrink: 0; }
+}
 
 .error {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-shrink: 0;
