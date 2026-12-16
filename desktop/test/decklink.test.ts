@@ -162,8 +162,16 @@ async function sound(binary: string, dir: string): Promise<void> {
   const [one, two] = [channel(0, from, to), channel(1, from, to)]
   assert.ok(Math.abs(rms(one) - 0.5 / Math.SQRT2) < 0.005, `channel 1 at ${rms(one)}`)
   assert.ok(Math.abs(rms(two) - 0.25 / Math.SQRT2) < 0.005, `channel 2 at ${rms(two)}`)
-  assert.ok(tone(one, 1000) > 0.49 && tone(one, 600) < 0.01, `channel 1: ${tone(one, 1000)} at 1 kHz, ${tone(one, 600)} at 600 Hz`)
-  assert.ok(tone(two, 600) > 0.24 && tone(two, 1000) < 0.01, `channel 2: ${tone(two, 600)} at 600 Hz, ${tone(two, 1000)} at 1 kHz`)
+  // the tones in each 10 ms (whole cycles of both): a gap, a jump or a change of level shows in its 10 ms. Not over the
+  // whole time: a sample dropped or played twice, as the sound follows the pictures (Timeline), turns the phase a little
+  const WINDOW = RATE / 100
+  const worst = (xs: number[], hz: number, most: boolean) => {
+    const values = Array.from({ length: Math.floor(xs.length / WINDOW) }, (_, w) => tone(xs.slice(w * WINDOW, (w + 1) * WINDOW), hz))
+    return most ? Math.max(...values) : Math.min(...values)
+  }
+  const [one1k, one600, two600, two1k] = [worst(one, 1000, false), worst(one, 600, true), worst(two, 600, false), worst(two, 1000, true)]
+  assert.ok(one1k > 0.49 && one600 < 0.01, `channel 1: ${one1k} at 1 kHz, ${one600} at 600 Hz, in 10 ms at worst`)
+  assert.ok(two600 > 0.24 && two1k < 0.01, `channel 2: ${two600} at 600 Hz, ${two1k} at 1 kHz, in 10 ms at worst`)
   for (let c = 3; c < CH; c++) assert.ok(channel(c, 0, samples).every((x) => x === 0), `channel ${c + 1} is not silent`)
   const gaps = one.filter((x, i) => x === 0 && one[i + 1] === 0).length
   assert.equal(gaps, 0, 'gaps in the sound')

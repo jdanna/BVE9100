@@ -172,8 +172,9 @@ try {
   // 25p: 50 fields a second, one in about six shown twice; the two fields of a picture are one moment
   await cadence('p25', '25', 2, 40, (n) => byRule('25', n, false, 2))
   // 50i: its own fields in order (made pictures of their own by yadif), one in about six shown twice. Field n of the source
-  // is picture n of a 50p counter.
-  await cadence('i50', '50', 2, 40, (n) => byRule('25', n, true), ['-field_order', 'tt'], ',tinterlace=mode=interleave_top,setfield=tff', 1)
+  // has the count n: the upper field (even lines) of frame N has 2N, the lower 2N+1. Made with geq, not tinterlace, which
+  // is GPL and so not in the Mac's ffmpeg.
+  await cadence('i50', '25', 2, 40, (n) => byRule('25', n, true), ['-field_order', 'tt'], ',geq=lum=64+4*(2*N+mod(Y\\,2)):cb=512:cr=512,setfield=tff', 1)
   await cadence('p60', '60', 1, 20, (n) => [2 * n, 2 * n + 1])
   // other rates by time: the picture the renderer would pick (pictureFor) is the one the export shows. Matroska keeps times
   // to the millisecond.
