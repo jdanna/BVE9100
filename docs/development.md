@@ -192,13 +192,34 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   emulator), which plays NTSC 525i59.94, 8-bit 4:2:2, by the Desktop Video SDK's scheduled playback. `decklinkFeed.ts` sends it
   `program.ts`'s canvas at 30000/1001 a second as 720x486 RGBA, as it is: line for line, so the fields stay as they are. NTSC
   plays the lower field first, as the frame has it. Its stdin takes packets
-  with a 16-byte header: `BVDF` frames and `BVDC` commands (`decklink list|<name>|off`). It answers with `BVE_DECKLINK_*` lines,
+  with a 16-byte header: `BVDF` frames, `BVDA` sound and `BVDC` commands (`decklink list|<name>|off`). It answers with `BVE_DECKLINK_*` lines,
   as MAXINE! Studio's emulator does with `MAXINE_DECKLINK_*`, whose device code it copies. The newest frame wins, and the device
   shows the last one again when none is new. `BVE_DECKLINK_LIST=1` lists the devices and exits (the app uses it while the
   program is not running). `BVE_DECKLINK_DUMP=<file>` adds a device `dump` that writes the frames to a file
-  (`ffplay -f rawvideo -pixel_format uyvy422 -video_size 720x486 -framerate 30000/1001 <file>`). `desktop/test/decklink.test.ts`
-  checks the list, the dump, the colours and that the lines of the two fields arrive apart. SDK headers: `vendor/decklink`. Video only; tested without a card on Linux, and
-  under Wine for the listing (2026-12-15). Real cards: not yet.
+  (`ffplay -f rawvideo -pixel_format uyvy422 -video_size 720x486 -framerate 30000/1001 <file>`), and the sound to `<file>.pcm`
+  (`ffplay -f s32le -ar 48000 -ch_layout 7.1 <file>.pcm`). `desktop/test/decklink.test.ts`
+  checks the list, the dump, the colours, that the lines of the two fields arrive apart, and the sound. SDK headers: `vendor/decklink`. Tested without a card on Linux, and
+  under Wine for the listing (2026-12-15). Real cards: the picture on Windows.
+* DeckLink sound: 48 kHz, 8 channels of signed 32-bit samples, interleaved (`shared/decklink.ts`). 1-2: the loudspeakers'
+  left and right (`sound.ts`'s `sides`), so the 1/2 and 3/4 buttons and PGM or Tape count, but not the monitor volume.
+  3-6: A1-A4 after the faders, or the tape's four tracks, by the same choice as the loudspeakers (`monitorSources()`, with E-E).
+  7-8: silent. A card that can't play 8 channels plays 1-2. The `AudioContext` runs at 48 kHz, so nothing is resampled.
+  `decklinkTap.worklet.ts`, an `AudioWorkletNode` on those 8 channels, sends blocks of 512 sample frames (10.7 ms) while
+  the output plays, as `BVDA` packets. In place of the sequence number, their header has the µs until the app's loudspeakers
+  play the block's last sample (`getOutputTimestamp()`), less one screen refresh: a player shows each picture as its sound is
+  heard, and the canvas has the picture of the next refresh. `bve-decklink` plays the sound by the SDK's timestamped audio
+  (`ScheduleAudioSamples` with a stream time at 48 kHz), on the same timeline as the pictures: picture n starts at sample
+  frame 8008 n / 5. Its `Timeline` maps the program's clock to that timeline by the pictures the card takes, and puts each
+  block at the time it came in plus its lead. The sound card's clock and the DeckLink's differ a little. The place is
+  averaged: more than 2 ms off, it is put right one sample frame at a time (the one that differs least from the next is
+  dropped or played twice, at most 1 in 1200); more than 60 ms off, or the first block after a pause of 200 ms, it goes to
+  its place at once (silence put in, or the late part dropped). While no sound comes, the pictures bring silence.
+  Measured without a card (dump device, Linux, 2026-12-15): in the test, clicks sent with white pictures land 1-4 ms after them on average, each within
+  half a frame;
+  with a clock 300 ppm fast or slow for 30 s, the same, with no gaps. In the app (`AX2` tone and a file with a click on each
+  white picture, through the mixer, under Xvfb), the tone is on 1-6 at its level, Tape and PGM switch it, and in 7 runs the
+  clicks land 2 ms after their pictures on average, from 14 ms before to 9 ms after by the run. A picture that comes just after the card takes one waits a
+  frame, so a single click is up to half a frame from its picture, by where the app's frames fall in the card's.
 * `src/shared/types.ts` `Platform` is all the interface needs from Electron; a web version only has to implement that.
 
 For tests, `BVE_PORT`, `BVE_ROOT` and `BVE_USER_DATA` give the app an emulator port, a source folder and settings of its own.

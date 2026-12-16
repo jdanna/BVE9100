@@ -62,7 +62,9 @@ A Blackmagic DeckLink card can play what the recorder's monitor shows, to a real
 1. Press **DeckLink** in the top bar.
 2. Choose the card under **Device**. **Off** stops the output.
 
-The card plays NTSC 525i59.94, 8-bit 4:2:2, without sound. It plays the app's own frame line for line, so the fields stay as they are. It plays what the recorder's monitor shows, **PGM** or **Tape**, also while the recorder is hidden. The light on the button is green while the card plays, and amber after an error. The app chooses the same card again the next time it starts. **Refresh** lists the cards again after you connect one.
+The card plays NTSC 525i59.94, 8-bit 4:2:2. It plays the app's own frame line for line, so the fields stay as they are. It plays what the recorder's monitor shows, **PGM** or **Tape**, also while the recorder is hidden.
+
+The card plays the sound with the picture, at 48 kHz. Channels 1 and 2 have what the loudspeakers play, left and right: the **1/2** and **3/4** buttons set them, and the monitor volume does not. Channels 3 to 6 have A1 to A4 of the program or the tape, as the monitor shows. Channels 7 and 8 are silent. A card with only 2 channels of sound gets channels 1 and 2. The light on the button is green while the card plays, and amber after an error. The app chooses the same card again the next time it starts. **Refresh** lists the cards again after you connect one.
 
 ## GPI
 
