@@ -200,6 +200,8 @@ export interface EmulatorState {
   /** Date.now() when the devices were read */
   at: number
   devices: Device[]
+  /** what the platform says of the emulator beside its phase, e.g. how far the web version's boot is; none on the desktop */
+  note?: string
 }
 
 /** One recording from the emulator's as-run log (GET /edits, src/edit_log.h). Positions are tape frames of the recorder. */
@@ -300,11 +302,14 @@ export interface EditLog {
 
 /**
  * Everything the interface needs from what it runs on. The desktop app implements it with Electron (src/preload); the
- * web version will implement it in the page. The interface itself uses only this, through src/renderer/src/platform.ts.
+ * web version implements it in the page (src/web/platform.ts). The interface itself uses only this, through
+ * src/renderer/src/platform.ts.
  */
 export interface Platform {
   /** room to leave for window buttons drawn over the top bar, in pixels */
   titleInset: number
+  /** the File and Tape commands are in a menu bar of the platform's own (the desktop); false: the top bar has a menu for them */
+  menuBar: boolean
   /** address of the emulator's own page (display and keyboard) */
   editorUrl(state: EmulatorState): string
   edits(): Promise<EditLog>
@@ -328,7 +333,7 @@ export interface Platform {
   makePreview(key: string, progress: (fraction: number) => void): Promise<string>
   /** a recorded key as a picture the browser can play: the fill above the key */
   makeKeyPreview(key: string): Promise<string>
-  /** address of the live key's stream, as MAXINE! Studio sends it */
+  /** address of the live key's stream, as MAXINE! Studio sends it; '': the platform has no live key (the web version) */
   keyStream: string
   connectKey(on: boolean): void
   onKeyState(listener: (state: KeyState) => void): () => void
@@ -345,8 +350,8 @@ export interface Platform {
   openProject(): Promise<{ file: string; project: Project } | null>
   /** `file` null: asks where. Returns where it went, null if cancelled */
   saveProject(project: Project, file: string | null): Promise<string | null>
-  /** asks where, and makes a file of the tape; null if cancelled */
-  exportTape(tape: RecordTape, options: ExportOptions, progress: (fraction: number) => void): Promise<string | null>
+  /** asks where, and makes a file of the tape; null if cancelled. A platform that cannot export leaves it out */
+  exportTape?(tape: RecordTape, options: ExportOptions, progress: (fraction: number) => void): Promise<string | null>
   cancelExport(): void
   /** shows a file made by exportTape */
   showFile(file: string): void

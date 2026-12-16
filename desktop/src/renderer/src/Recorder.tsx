@@ -91,7 +91,8 @@ export default function Recorder({ state, blacking, onBlacking, send }: Props): 
 }
 
 /** What can be done with the tape in the recorder, for the bar over the viewers */
-export function TapeTools({ state, onBlack, onExport }: { state: EmulatorState; onBlack(): void; onExport(): void }): JSX.Element {
+/** onExport: none where the platform cannot export */
+export function TapeTools({ state, onBlack, onExport }: { state: EmulatorState; onBlack(): void; onExport?: () => void }): JSX.Element {
   const { tape, file, unsaved } = useRecordTape()
   const recording = state.devices.some((d) => d.kind === 'vtr' && d.port === 'A' && d.rec.now > 0)
   const count = tape.recordings.length
@@ -99,7 +100,7 @@ export function TapeTools({ state, onBlack, onExport }: { state: EmulatorState; 
     <>
       <button className={ui.btnSmall} disabled={recording} title={`${file ?? 'Not saved as a project'}${unsaved ? ', changed' : ''}`} onClick={onBlack}>Black tape…</button>
       <button className={ui.btnSmall} disabled={!count || recording} title={count ? `Take off the last of ${count} recordings (${toTimecode(tape.recordings[count - 1].in, tape.df)})` : 'Nothing recorded'} onClick={() => recordTape.undo()}>Undo rec</button>
-      <button className={ui.btnSmall} disabled={!count} onClick={onExport}>Export…</button>
+      {onExport && <button className={ui.btnSmall} disabled={!count} onClick={onExport}>Export…</button>}
     </>
   )
 }

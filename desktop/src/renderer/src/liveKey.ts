@@ -19,6 +19,7 @@ class LiveKey {
   private listeners = new Set<() => void>()
 
   constructor() {
+    if (!platform.keyStream) return // a platform without the live key
     platform.onKeyState((state) => {
       if (state !== 'live') this.picture.clear()
       this.set({ state })

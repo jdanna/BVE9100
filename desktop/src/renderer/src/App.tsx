@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import type { DecklinkState, EmulatorState, FloppyState, KeyboardKind, Mixer, Project, Section, Settings } from '@shared/types'
+import type { DecklinkState, EmulatorState, FloppyState, KeyboardKind, Mixer, Project, Section, Settings, TapeCommand } from '@shared/types'
+import AppMenu from './AppMenu'
 import DecklinkOutput, { DecklinkButton } from './DecklinkOutput'
 import { decklinkFeed } from './decklinkFeed'
 import { MixerLink } from './mixerLink'
@@ -31,8 +32,9 @@ const SECTIONS: [Section, string][] = [['players', 'Players'], ['recorder', 'Rec
 function statusText(state: EmulatorState): string {
   if (state.phase === 'stopped') return 'Stopped'
   if (state.phase === 'stopping') return 'Saving and stopping…'
-  if (state.phase === 'starting' || !state.ready) return 'Booting…'
-  return state.phase === 'external' ? `Connected to the emulator on port ${state.port}` : 'Running'
+  if (state.phase === 'starting' || !state.ready) return state.note || 'Booting…'
+  if (state.phase === 'external') return `Connected to the emulator on port ${state.port}`
+  return state.note ? `Running, ${state.note}` : 'Running'
 }
 
 /** px over and under the viewers' pictures in the column: the bar over them, two rows of monitor controls, the switcher and
@@ -196,31 +198,32 @@ export default function App(): JSX.Element | null {
 
   const latest = useRef(settings)
   latest.current = settings
-  useEffect(() =>
-    api.onTapeCommand((command) => {
-      const now = latest.current
-      if (!now) return
-      const { tape, file } = recordTape.state
-      if (command === 'undo') recordTape.undo()
-      else if (command === 'redo') recordTape.redo()
-      else if (command === 'export') setAsking(true)
-      else if (command === 'black') {
-        blackTape()
-      } else if (command === 'open') {
-        attempt(api.openProject().then((opened) => {
-          if (!opened) return
-          const { project } = opened
-          if (recordTape.state.unsaved && !confirm('The tape in the recorder has recordings that are not saved as a project. Replace it?')) return
-          recordTape.opened(opened.file, project)
-          setSettings((s) => s && { ...s, tapes: project.tapes, mixer: { ...project.mixer, monitor: s.mixer.monitor } })
-        }))
-      } else {
-        const project: Project = { app: 'bve9100', version: 1, tape, tapes: now.tapes, mixer: now.mixer }
-        attempt(api.saveProject(project, command === 'save' ? file : null).then((to) => {
-          if (to) recordTape.saved(to, tape)
-        }))
-      }
-    }), [])
+  /** from the platform's menu bar, or from the top bar's menu where there is none */
+  const tapeCommand = useRef((command: TapeCommand): void => {
+    const now = latest.current
+    if (!now) return
+    const { tape, file } = recordTape.state
+    if (command === 'undo') recordTape.undo()
+    else if (command === 'redo') recordTape.redo()
+    else if (command === 'export') setAsking(!!api.exportTape)
+    else if (command === 'black') {
+      blackTape()
+    } else if (command === 'open') {
+      attempt(api.openProject().then((opened) => {
+        if (!opened) return
+        const { project } = opened
+        if (recordTape.state.unsaved && !confirm('The tape in the recorder has recordings that are not saved as a project. Replace it?')) return
+        recordTape.opened(opened.file, project)
+        setSettings((s) => s && { ...s, tapes: project.tapes, mixer: { ...project.mixer, monitor: s.mixer.monitor } })
+      }))
+    } else {
+      const project: Project = { app: 'bve9100', version: 1, tape, tapes: now.tapes, mixer: now.mixer }
+      attempt(api.saveProject(project, command === 'save' ? file : null).then((to) => {
+        if (to) recordTape.saved(to, tape)
+      }))
+    }
+  })
+  useEffect(() => api.onTapeCommand((command) => tapeCommand.current(command)), [])
 
   // A click outside the emulator's page takes the keyboard from the editor: give it back, unless a field wants it
   useEffect(() => {
@@ -288,6 +291,7 @@ export default function App(): JSX.Element | null {
       <header className={styles.topbar}>
         <div className={styles.left}>
           <div className={styles.inset} style={{ width: api.titleInset }} />
+          {!api.menuBar && <AppMenu onCommand={(command) => tapeCommand.current(command)} />}
           {SECTIONS.map(([name, label]) => (
             <Fragment key={name}>
               <button aria-pressed={sections[name]} className={sections[name] ? styles.toggleOn : styles.toggle} onClick={() => toggle(name)}>
@@ -344,10 +348,10 @@ export default function App(): JSX.Element | null {
       )}
       {decklinkForm && <DecklinkOutput state={decklink} settings={settings.decklink} onClose={() => setDecklinkForm(false)}
         onChange={(change) => setSettings((s) => s && { ...s, decklink: change })} />}
-      {asking && <ExportTape onClose={() => setAsking(false)} onExport={(options) => {
+      {asking && api.exportTape && <ExportTape onClose={() => setAsking(false)} onExport={(options) => {
         setExported('')
         setExporting(0)
-        attempt(api.exportTape(recordTape.state.tape, options, setExporting).then((file) => setExported(file ?? '')).finally(() => setExporting(null)))
+        attempt(api.exportTape!(recordTape.state.tape, options, setExporting).then((file) => setExported(file ?? '')).finally(() => setExporting(null)))
       }} />}
       {(exporting !== null || exported) && (
         <div className={styles.status} role="status">
@@ -415,7 +419,7 @@ export default function App(): JSX.Element | null {
             '--pictures': `calc(100cqh - ${besidePictures(sections.switcher, sections.mixer, viewLayout, settings.viewers.controls !== false)}px)` } as React.CSSProperties}>
           <Viewers sections={sections} fill={!stageOn} selected={state.selected} third={settings.third} viewers={settings.viewers} onChange={(viewers) => setSettings((s) => s && { ...s, viewers })}
             tools={<>
-              {sections.recorder && <TapeTools state={state} onBlack={blackTape} onExport={() => setAsking(true)} />}
+              {sections.recorder && <TapeTools state={state} onBlack={blackTape} onExport={api.exportTape && (() => setAsking(true))} />}
             </>}
             onKey={({ type, key, code, shiftKey, ctrlKey, altKey }) => tellPage({ bveKeyboard: { type, key, code, shiftKey, ctrlKey, altKey } })}>
             {sections.recorder && <Recorder state={state} blacking={blacking} onBlacking={setBlacking} send={(port, command) => attempt(api.device(port, command))} />}

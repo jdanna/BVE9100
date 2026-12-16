@@ -47,7 +47,7 @@ export default function Players({ state, tapes, hidden, third, centerCut, autoRe
   return (
     <div style={{ display: hidden ? 'none' : 'contents' }} role="group" aria-label="Players">
       {PLAYERS.map(([port, role]) => (
-        <Player key={port} autoReels={autoReels} centerCut={!!centerCut[port]} onCenterCut={(on) => onCenterCut(port, on)} choice={role === 'P3' ? choice : undefined} hidden={role === 'P3' && third === 'AX1'} role={role} port={port} state={state} tape={tapes[port]} send={(command) => send(port, command)}
+        <Player key={port} autoReels={autoReels} centerCut={!!centerCut[port]} onCenterCut={(on) => onCenterCut(port, on)} choice={role === 'P3' && platform.keyStream ? choice : undefined} hidden={role === 'P3' && third === 'AX1' && !!platform.keyStream} role={role} port={port} state={state} tape={tapes[port]} send={(command) => send(port, command)}
           onTape={(tape) =>
             onTapes((all) => {
               const { [port]: _, ...others } = all
@@ -55,7 +55,7 @@ export default function Players({ state, tapes, hidden, third, centerCut, autoRe
             })
           } />
       ))}
-      {third === 'AX1' && <LiveSource choice={choice} selected={isSelected(state, 'AX1')} onSelect={() => select(state, 'AX1')} />}
+      {third === 'AX1' && platform.keyStream && <LiveSource choice={choice} selected={isSelected(state, 'AX1')} onSelect={() => select(state, 'AX1')} />}
     </div>
   )
 }

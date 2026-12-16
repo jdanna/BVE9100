@@ -1,0 +1,15 @@
+/* The File and Tape commands in the top bar, for a platform without a menu bar (the web version) */
+.menu { position: relative; flex-shrink: 0; margin-right: 6px; }
+.menu > button[aria-expanded='true'] { background: var(--color-surface-3); color: var(--color-text-primary); }
+.list {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: flex; flex-direction: column; min-width: 250px; padding: 4px 0;
+  background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.list button {
+  display: flex; justify-content: space-between; gap: var(--space-4); padding: 5px var(--space-3); font-size: var(--font-size-sm);
+  color: var(--color-text-primary); text-align: left; white-space: nowrap;
+}
+.list button:hover:not(:disabled), .list button:focus-visible { background: var(--color-accent-dim); outline: none; }
+.list button:disabled { color: var(--color-text-muted); }
+.list kbd { font: inherit; color: var(--color-text-secondary); }
+.list hr { margin: 4px 0; border: 0; border-top: 1px solid var(--color-border); }

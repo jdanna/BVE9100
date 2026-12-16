@@ -1,7 +1,8 @@
 // Web version: runs the emulator (emulator/bve9100.js + .wasm, built by scripts/build-web.mjs) in a worker.
 //
-// The page (web.js) sends the front-end's API requests here as messages instead of HTTP: {type:'req', id, method,
-// path, body} -> {type:'res', id, status, ctype, body}. The machine boots in fast-forward like the native front-end
+// The page (desktop/src/web/emulator.ts) sends the emulator API requests here as messages instead of HTTP: {type:'req',
+// id, method, path, body} -> {type:'res', id, status, ctype, body}. {type:'poll', id} reads /status and /devices at one
+// moment -> {type:'poll', id, status, devices, at} (at: Date.now() of the reading). The machine boots in fast-forward like the native front-end
 // (--http: flat out to TURBO_UNTIL cycles), then runs paced to real time. What it writes (SRAM, EEPROM, floppies) is
 // kept in IndexedDB and used instead of the defaults next time, as long as the defaults haven't changed.
 importScripts('emulator/bve9100.js');
@@ -26,6 +27,16 @@ self.onmessage = (e) => {
     if (!ready) return reply(m.id, 503, 'text/plain', 'the machine is starting');
     const body = request(m.method, m.path, m.body || '');
     reply(m.id, responseStatus(), responseType(), body);
+  } else if (m.type === 'poll') {
+    if (!ready) return post({ type: 'poll', id: m.id, status: null, devices: null, at: Date.now() });
+    const st = request('GET', '/status', ''), stOk = responseStatus() === 200;
+    const devices = request('GET', '/devices', ''), devOk = responseStatus() === 200;
+    let status = null;
+    if (stOk) {
+      status = JSON.parse(st);
+      status.realtime = M._bve_cycles() >= TURBO_UNTIL;   // this worker paces the machine, not the emulator itself
+    }
+    post({ type: 'poll', id: m.id, status, devices: devOk ? JSON.parse(devices) : null, at: Date.now() });
   } else if (m.type === 'save') save();
   else if (m.type === 'stop') stop();
   else if (m.type === 'reset') reset();
@@ -147,11 +158,13 @@ async function stop() {
   ready = false;
   post({ type: 'stopped' });
 }
+// The page starts a new worker after this, which begins from the default machine
 async function reset() {
   ready = false;
+  await saving;                         // a save under way would write the old machine back
   if (!db) db = await openDb();
   await dbClear();
-  post({ type: 'reload' });
+  post({ type: 'wiped' });
 }
 
 start().catch((e) => { post({ type: 'failed', text: `The emulator stopped: ${e.message}` }); console.error(e); });

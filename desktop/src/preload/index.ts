@@ -9,6 +9,7 @@ function listen<T>(channel: string, listener: (value: T) => void): () => void {
 
 const api: Platform = {
   titleInset: process.platform === 'darwin' ? 68 : 0,
+  menuBar: true,
   editorUrl: (state) => `http://127.0.0.1:${state.port}/?embed`,
   edits: () => ipcRenderer.invoke('emulator:edits'),
   loadSettings: () => ipcRenderer.invoke('settings:load'),

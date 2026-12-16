@@ -17,16 +17,19 @@ const TYPES = {
   '.json': 'application/json',
   '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml',
-  '.png': 'image/png'
+  '.png': 'image/png',
+  '.mp4': 'video/mp4'
 }
 
-export function serve(port = PORT, onRequest = () => {}) {
+/** `extra`: more folders, by the address they are served under ({ '/test/': folder }), for the tests' own files */
+export function serve(port = PORT, onRequest = () => {}, extra = {}) {
   const server = createServer((request, response) => {
     const url = decodeURIComponent(new URL(request.url, 'http://x').pathname)
     onRequest(url)
-    const path = join(SITE, normalize(url))
+    const [prefix, folder] = Object.entries(extra).find(([prefix]) => url.startsWith(prefix)) ?? ['/', SITE]
+    const path = join(folder, normalize(url.slice(prefix.length - 1)))
     const file = path.endsWith('/') ? join(path, 'index.html') : path
-    const size = path.startsWith(SITE) && statSync(file, { throwIfNoEntry: false })?.size
+    const size = path.startsWith(folder) && statSync(file, { throwIfNoEntry: false })?.size
     if (!size) {
       response.writeHead(404).end()
       return

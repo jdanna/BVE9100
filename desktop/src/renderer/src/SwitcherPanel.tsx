@@ -2,6 +2,7 @@ import { CROSSPOINT_NAMES, LIVE_CROSSPOINT } from '@shared/mix'
 import type { EmulatorState, Switcher } from '@shared/types'
 import Help, { Numbers } from './Help'
 import { KEY_NOTES, liveKey, useLiveKey } from './liveKey'
+import { platform } from './platform'
 import styles from './SwitcherPanel.module.css'
 
 const BLACK = 10
@@ -45,9 +46,10 @@ export default function SwitcherPanel({ state, send }: { state: EmulatorState; s
         </div>
       </div>
       <div className={styles.transition}>
-        <div className={styles.inset}>
+        {/* a platform without the live key (the web version) has no KEY ON */}
+        {platform.keyStream && <div className={styles.inset}>
           <button className={styles.button} aria-pressed={key.on} data-lit={key.on || keyed ? 'pgm' : undefined} title={KEY_NOTES[key.state] || 'Key the MAXINE! over the program. It is recorded with the program.'} onClick={() => liveKey.toggle(switcher?.port)}>KEY<br />ON</button>
-        </div>
+        </div>}
         <div className={styles.inset}>
           <button className={styles.button} disabled={!switcher} title={switcher && `${switcher.transition}, ${switcher.rate} frames`} onClick={() => tell('auto')}>AUTO<br />TRANS</button>
           <button className={styles.button} disabled={!switcher} onClick={() => tell('cut')}>CUT</button>
