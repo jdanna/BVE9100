@@ -5,12 +5,13 @@ import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, rmSyn
 import { basename, extname, join } from 'path'
 import { Readable } from 'stream'
 import { isNtsc } from '@shared/frame'
+import { parseRate, planFor } from '@shared/rate'
 import type { Media } from '@shared/types'
 import { failure, findTool, probe, trackFilter } from './ffmpeg'
 
 export const MEDIA_EXTENSIONS = ['mov', 'mp4', 'm4v', 'mxf', 'mkv', 'webm', 'avi', 'mpg', 'mpeg', 'ts', 'm2ts', 'dv', 'wav', 'mp3', 'm4a', 'aif', 'aiff']
 const TYPES: Record<string, string> = { '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' }
-const COPY_VERSION = 4 // older copies are not used again
+const COPY_VERSION = 5 // older copies are not used again
 const KEEP_PREVIEWS_MS = 30 * 24 * 3600 * 1000
 
 /** media:// addresses stand for files the user opened; before app ready */
@@ -37,8 +38,10 @@ export class MediaFiles {
   async open(path: string): Promise<Media> {
     if (!path || !existsSync(path) || !statSync(path).isFile()) throw new Error(`${basename(path) || 'The file'} is not where it was.`)
     const { audio, video } = await probe(path)
-    const picture = video?.width ? { width: video.width, height: video.height, sar: video.sar, interlaced: video.interlaced } : undefined
-    return { key: path, name: basename(path), url: this.address(path), tracks: audio && sum(audio), copyFirst: !!audio && (audio.length > 1 || audio[0] > 2), picture }
+    const picture = video?.width ? { width: video.width, height: video.height, sar: video.sar, interlaced: video.interlaced, rate: video.rate, avg: video.avg } : undefined
+    // the browser shows an interlaced file as whole frames; the copy has a picture for each field
+    const fields = planFor(picture).split
+    return { key: path, name: basename(path), url: this.address(path), tracks: audio && sum(audio), copyFirst: fields || (!!audio && (audio.length > 1 || audio[0] > 2)), picture }
   }
 
   stop(): void {
@@ -73,9 +76,10 @@ export class MediaFiles {
   }
 
   /**
-   * H.264 at tape speed with a key frame every half second, so it winds and jogs smoothly. Kept between runs. NTSC files and
-   * the MAXINE!'s keys keep their lines as they are, with both fields: they go into the frame 1:1. Other interlaced files
-   * are made whole frames.
+   * H.264 with a key frame every half second, so it winds and jogs smoothly. Kept between runs. NTSC files and the MAXINE!'s
+   * keys keep their lines as they are, with both fields: they go into the frame 1:1. A copy keeps the file's own pictures and
+   * times, so that the monitors take the fields from it by the file's plan (shared/rate.ts); the fields of other interlaced
+   * files are made pictures of their own (yadif, one for each field).
    */
   preview(path: string, progress: (fraction: number) => void, key = false): Promise<string> {
     if (!existsSync(path)) return Promise.reject(new Error(`${basename(path)} is not where it was.`))
@@ -92,7 +96,12 @@ export class MediaFiles {
   private async convert(path: string, copy: string, progress: (fraction: number) => void, key: boolean): Promise<string> {
     const ffmpeg = findTool('ffmpeg')
     const { seconds, audio = [], video } = await probe(path)
-    const picture = video && isNtsc(video) ? `fps=30000/1001,scale=interl=${video.height % 4 ? 0 : 1},format=yuv420p` : 'yadif=deint=interlaced,scale=-2:min(720\\,trunc(ih/2)*2),fps=30000/1001,format=yuv420p'
+    const plan = planFor(video)
+    // its own steady rate; times as they are for other rates up to 59.94, and 59.94 for faster ones
+    const rate = plan.rate ? `fps=${plan.rate.join('/')},` : video?.rate && parseRate(video.rate) > 60 ? 'fps=60000/1001,' : ''
+    const picture = video && isNtsc(video)
+      ? `${rate}scale=interl=${video.height % 4 || plan.cadence !== 'frame' ? 0 : 1},format=yuv420p`
+      : `${plan.split ? 'yadif=mode=send_field:deint=interlaced,' : ''}scale=-2:min(720\\,trunc(ih/2)*2),${rate}format=yuv420p`
     const tracks = trackFilter(audio)
     const sound = tracks ? ['-filter_complex', tracks, '-map', '[a]'] : [] // FLAC keeps the tracks apart
     const part = copy.replace(/\.mp4$/, '.part.mp4')
@@ -102,7 +111,7 @@ export class MediaFiles {
       ...(key
         ? ['-filter_complex', '[0:v]format=gbrap,split[a][b];[b]alphaextract,format=rgb24[k];[a]format=rgb24[f];[f][k]vstack,setsar=1,scale=interl=1:out_color_matrix=bt709:out_range=tv,format=yuv420p[v]', '-map', '[v]', '-colorspace', 'bt709']
         : ['-map', '0:v:0?', ...sound, '-vf', picture]),
-      '-c:v', ...encoder, '-g', '15', '-bf', '0', '-c:a', 'flac', '-ar', '48000', '-sample_fmt', 's16', '-strict', '-2', '-movflags', '+faststart', '-progress', 'pipe:1', part
+      '-fps_mode', 'passthrough', '-c:v', ...encoder, '-g', '15', '-bf', '0', '-c:a', 'flac', '-ar', '48000', '-sample_fmt', 's16', '-strict', '-2', '-movflags', '+faststart', '-progress', 'pipe:1', part
     ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     this.children.add(child)
     let errors = ''
