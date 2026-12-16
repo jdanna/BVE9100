@@ -2,7 +2,7 @@
 
 Runs the original software of the **Sony BVE-9100** edit controller, with virtual tape decks, a switcher and an audio mixer attached.
 
-**Try it in your browser at [bve.retrograde.tools](https://bve.retrograde.tools).** The desktop app edits real video.
+**Try it in your browser at [bve.retrograde.tools](https://bve.retrograde.tools)**, with your own video files on its players. The desktop app also exports the tape, plays every format and has the DeckLink output and the MAXINE! key (see [Web Version](docs/manual.md#web-version)).
 
 ![The desktop app during AUTO REC](docs/desktop.png)
 
