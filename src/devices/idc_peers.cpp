@@ -55,7 +55,8 @@ void VirtualVtr::set_drop(bool on) {
 
 // Cue: wind at up to 50x toward the target, then park in STILL (as a Sony deck does after CUE UP)
 void VirtualVtr::cue_to(double frame) {
-    cue_target_ = frame; cueing_ = true; start_early_ = rolled_ = synced_ = edit_done_ = end_after_ = false;
+    frame = clamp(frame);
+    cue_target_ = frame; cueing_ = true; start_early_ = rolled_ = synced_ = edit_done_ = end_after_ = held_ = false; beyond_ = 0;
     mode_ = frame >= pos_ ? FF : REW;
     speed_ = frame >= pos_ ? 50 : -50;
 }
@@ -79,9 +80,20 @@ void VirtualVtr::next_in_list() {
 }
 
 // End of the edit's post-roll: the deck stops and reports "sequence ended"
+// At an end of the tape (limits): a deck that winds or plays stops there, one in shuttle or jog stays in that mode, still.
+// One that rolls in an edit shows the picture at the end and runs on in the edit (beyond_).
+void VirtualVtr::hold() {
+    const double to = clamp(pos_);
+    if (rolled_) { beyond_ += pos_ - to; held_ = true; mode_ = STILL; speed_ = 0; }
+    else if (mode_ == JOG || mode_ == SHUTTLE) speed_ = 0;
+    else { if (mode_ == REC) rec_stop(to); mode_ = STOP; speed_ = 0; }
+    if (!held_) LOGI("IDC %s (vtr): at the %s end of the tape, %s\n", label.c_str(), to <= first_ ? "first" : "last", tc_string().c_str());
+    pos_ = to;
+}
+
 void VirtualVtr::end_edit() {
     LOGI("IDC %s (vtr): edit sequence end at %s\n", label.c_str(), tc_string().c_str());
-    rolled_ = cued_ = cueing_ = synced_ = end_after_ = in_list_ = false; edit_done_ = true;
+    rolled_ = cued_ = cueing_ = synced_ = end_after_ = in_list_ = held_ = false; edit_done_ = true; beyond_ = 0;
     if (mode_ == REC) rec_stop(pos_);
     mode_ = STILL; speed_ = 0;
 }
@@ -109,14 +121,15 @@ void VirtualVtr::advance(double seconds) {
             else if (e.action == 0x11 && mode_ == REC) { mode_ = PLAY; rec_stop(e.frame); LOGI("IDC %s (vtr): record off at %s\n", label.c_str(), tc_string().c_str()); }
         }
     }
-    if (rolled_ && cue_mode_ == 0x20 && pos_ >= (double)edit_in_ + (double)(rec_end_ - rec_in_)) {
+    if (held_) beyond_ += seconds * fps_;              // held at an end of the tape: the edit runs on
+    if (rolled_ && cue_mode_ == 0x20 && pos_ + beyond_ >= (double)edit_in_ + (double)(rec_end_ - rec_in_)) {
         if (!list_.empty()) { next_in_list(); return; }
         if (end_after_) { end_edit(); return; }
     }
     if (rolled_ && rec_end_ > rec_in_) {                 // safety: stop 10 s after the end of the post-roll if 23 01 never comes
         double stop_at = (double)edit_in_ + (double)(rec_end_ - rec_in_) + 300;
-        if (pos_ + speed_ * seconds * fps_ >= stop_at) {
-            pos_ = stop_at; rolled_ = false; edit_done_ = false; mode_ = STOP; speed_ = 0;
+        if (pos_ + beyond_ + speed_ * seconds * fps_ >= stop_at) {
+            pos_ = clamp(stop_at - beyond_); rolled_ = held_ = false; beyond_ = 0; edit_done_ = false; mode_ = STOP; speed_ = 0;
             LOGI("IDC %s (vtr): edit roll finished at %s\n", label.c_str(), tc_string().c_str());
             return;
         }
@@ -133,6 +146,7 @@ void VirtualVtr::advance(double seconds) {
         return;
     }
     pos_ += speed_ * seconds * fps_;
+    if (limited_ && (pos_ < first_ || pos_ > last_)) hold();
     if (pos_ < 0) { pos_ = 0; speed_ = 0; mode_ = STOP; }
     servo_ = (mode_ == PLAY || mode_ == REC);
 }
@@ -245,7 +259,7 @@ std::vector<uint8_t> VirtualVtr::device_request(const std::vector<uint8_t>& m) {
                 if (mode_ == REC) rec_stop(pos_);
                 mode_ = STILL; speed_ = 0;
             }
-            rolled_ = cued_ = cueing_ = synced_ = edit_done_ = end_after_ = in_list_ = false; list_.clear();
+            rolled_ = cued_ = cueing_ = synced_ = edit_done_ = end_after_ = in_list_ = held_ = false; list_.clear(); beyond_ = 0;
         }
         last_cmd_ = m;
         return {0x04, 0, 0x33, sub};
@@ -347,7 +361,7 @@ std::vector<uint8_t> VirtualVtr::device_request(const std::vector<uint8_t>& m) {
                 bool rev = m.size() > 4 && (m[4] & 0x80);
                 int n = m.size() > 5 ? m[5] : 0;
                 cueing_ = cued_ = false;
-                if (sub == 0x20) { mode_ = JOG; speed_ = 0; pos_ += rev ? -n : n; if (pos_ < 0) pos_ = 0; break; }
+                if (sub == 0x20) { mode_ = JOG; speed_ = 0; pos_ = clamp(pos_ + (rev ? -n : n)); if (pos_ < 0) pos_ = 0; break; }
                 double v = n ? std::min(50.0, std::pow(10.0, n / 32.0 - 2.0)) : 0.0;
                 mode_ = sub == 0x10 ? JOG : sub == 0x11 ? VAR : SHUTTLE;
                 speed_ = rev ? -v : v;
@@ -370,16 +384,20 @@ std::string VirtualVtr::status_json() const {
     std::string tn;
     static const char* tnames[] = {"V", "A1", "A2", "A3", "A4"};
     for (int i = 0; i < 5; i++) if (rec_tracks_ & (0x04 << i)) { if (!tn.empty()) tn += " "; tn += tnames[i]; }
-    char b[640];
+    char b[768];
     // frame: tape position in frames (30 per timecode second, played at 29.97 per second), with the fraction; df: the
     // tape has drop-frame timecode and frame counts its real frames (01:00:00;00 = 107892)
     // edit: the edit sequence this deck is in (armed = recorder armed by the edit preset, active = cueing / parked /
     // rolling, in / out = recorder in and out points); rec: the last recording (from / to in tape frames, to = -1 while
-    // recording; tracks: V 0x04, A1-A4 0x08-0x40, also spelt out in "track_names"; now: those recording at this moment)
-    snprintf(b, sizeof b, "{\"kind\":\"vtr\",\"label\":\"%s\",\"mode\":\"%s\",\"tc\":\"%s\",\"df\":%s,\"frame\":%.2f,\"speed\":%.3f,\"tape\":%s,"
+    // recording; tracks: V 0x04, A1-A4 0x08-0x40, also spelt out in "track_names"; now: those recording at this moment);
+    // limits: the ends of the tape, null = none; end: the one the deck stands at, null = neither
+    char lim[96] = "\"limits\":null,\"end\":null,";
+    if (limited_) snprintf(lim, sizeof lim, "\"limits\":[%.0f,%.0f],\"end\":%s,", first_, last_,
+                           pos_ <= first_ ? "\"first\"" : pos_ >= last_ ? "\"last\"" : "null");
+    snprintf(b, sizeof b, "{\"kind\":\"vtr\",\"label\":\"%s\",\"mode\":\"%s\",\"tc\":\"%s\",\"df\":%s,\"frame\":%.2f,\"speed\":%.3f,\"tape\":%s,%s"
              "\"edit\":{\"armed\":%s,\"active\":%s,\"preset\":%u,\"in\":%u,\"out\":%u},"
              "\"rec\":{\"n\":%llu,\"from\":%.0f,\"to\":%.0f,\"tracks\":%u,\"track_names\":\"%s\",\"manual\":%s,\"now\":%d}}",
-             label.c_str(), names[mode_], tc_string().c_str(), drop_ ? "true" : "false", pos_, speed_, tape_ ? "true" : "false",
+             label.c_str(), names[mode_], tc_string().c_str(), drop_ ? "true" : "false", pos_, speed_, tape_ ? "true" : "false", lim,
              rec_armed_ ? "true" : "false", (rolled_ || cued_ || cueing_ || synced_) ? "true" : "false", preset_, rec_in_, rec_out_,
              (unsigned long long)rec_n_, rec_from_, rec_to_, rec_tracks_, tn.c_str(), rec_manual_ ? "true" : "false",
              mode_ == REC && !track_changes_.empty() ? track_changes_.back().tracks : 0);
@@ -387,6 +405,16 @@ std::string VirtualVtr::status_json() const {
 }
 
 bool VirtualVtr::control(const std::string& cmd, const std::string& arg) {
+    if (cmd == "limits") {                               // the ends of the tape: limits <first frame> <last frame>, limits off
+        double a = 0, b = 0;
+        if (arg.empty() || arg == "off") { limited_ = false; return true; }
+        if (sscanf(arg.c_str(), "%lf %lf", &a, &b) != 2 || b < a || a < 0) return false;
+        limited_ = true; first_ = a; last_ = b;
+        LOGI("IDC %s (vtr): tape from frame %.0f to %.0f\n", label.c_str(), a, b);
+        if (cueing_) cue_target_ = clamp(cue_target_);
+        else if (!rolled_ && !cued_ && !synced_ && (pos_ < first_ || pos_ > last_)) hold();   // a deck at rest goes to the end
+        return true;
+    }
     if (cmd == "df") {                                   // the tape's timecode: 1 drop-frame, 0 not, auto = as the editor is set
         if (mode_ == REC || rolled_ || (arg != "0" && arg != "1" && arg != "auto")) return false;
         drop_auto_ = arg == "auto";
@@ -397,13 +425,13 @@ bool VirtualVtr::control(const std::string& cmd, const std::string& arg) {
     else if (mode_ != REC && cmd == "rec") rec_start(pos_, true);
     cueing_ = false;
     if (cmd != "stop" && cmd != "still") cued_ = false;
-    rolled_ = edit_done_ = synced_ = end_after_ = in_list_ = false; list_.clear();
+    rolled_ = edit_done_ = synced_ = end_after_ = in_list_ = held_ = false; list_.clear(); beyond_ = 0;
     for (auto& e : events_) e.done = true;
     if (cmd == "cue") { cue_to(atof(arg.c_str())); return true; }
     if (cmd == "play") { mode_ = PLAY; speed_ = 1; standby_ = true; }
     else if (cmd == "rec") { mode_ = REC; speed_ = 1; }
     else if (cmd == "still") { mode_ = STILL; speed_ = 0; }
-    else if (cmd == "goto") { pos_ = atof(arg.c_str()); mode_ = STILL; speed_ = 0; }   // frame number
+    else if (cmd == "goto") { pos_ = clamp(atof(arg.c_str())); mode_ = STILL; speed_ = 0; }   // frame number
     else if (cmd == "stop") { mode_ = STOP; speed_ = 0; }
     else if (cmd == "ff") { mode_ = FF; speed_ = 10; }
     else if (cmd == "rew") { mode_ = REW; speed_ = -10; }

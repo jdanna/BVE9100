@@ -124,7 +124,14 @@ protected:
     // (each deck gets its own in point with 40 05 and the recorder's with 40 01), so decks parked one pre-roll
     // before their in points all sit at the same timeline position and roll together.
     double timeline_ = 0;
-    double timeline_pos() const { return pos_ - (double)edit_in_ + (double)rec_in_; }
+    double timeline_pos() const { return pos_ + beyond_ - (double)edit_in_ + (double)rec_in_; }
+    // The ends of the tape (control "limits <first> <last>"): the deck goes no further, as at the ends of a real tape. A cue
+    // beyond an end lands on it; play, wind, shuttle, jog and GO TO stop there. A deck that rolls in an edit holds its picture
+    // at the end, and beyond_ counts on the frames it would have played, so that the edit's timeline goes on.
+    bool limited_ = false; double first_ = 0, last_ = 0, beyond_ = 0;
+    bool held_ = false;                            // rolling in an edit, held at an end
+    double clamp(double f) const { return limited_ ? std::min(std::max(f, first_), last_) : f; }
+    void hold();                                   // pos_ went past an end: back to it, and stop
 };
 
 // Virtual video switcher behind a SW'ER IDC (IDC type 0x1xxx). The editor drives it with live crosspoint commands
