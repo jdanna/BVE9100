@@ -1,6 +1,6 @@
 import { execFile, spawn, type ChildProcess } from 'child_process'
 import { existsSync } from 'fs'
-import { DECKLINK_COMMAND, DECKLINK_FRAME, DECKLINK_FRAME_BYTES, DECKLINK_LINE, decklinkHeader } from '@shared/decklink'
+import { DECKLINK_CHANNELS, DECKLINK_COMMAND, DECKLINK_FRAME, DECKLINK_FRAME_BYTES, DECKLINK_LINE, DECKLINK_MAX_SOUND_BYTES, DECKLINK_SOUND, decklinkHeader } from '@shared/decklink'
 import type { DecklinkState } from '@shared/types'
 
 const ANSWER_MS = 10000
@@ -65,6 +65,20 @@ export class DecklinkOut {
     stdin.uncork()
     if (flushed) this.writing = false
     else stdin.once('drain', () => (this.writing = false))
+  }
+
+  /**
+   * A block of sound, 8 channels of 32-bit samples (shared/decklink.ts), whose last sample the app's loudspeakers play `lead`
+   * µs from now. Each one goes at once, also while a frame is on its way: bve-decklink places it by the time it comes in.
+   */
+  sound(pcm: ArrayBufferView, lead = 0): void {
+    const stdin = this.child?.stdin
+    const bytes = pcm.byteLength
+    if (!stdin || !this.state.active || !bytes || bytes > DECKLINK_MAX_SOUND_BYTES || bytes % (DECKLINK_CHANNELS * 4)) return
+    stdin.cork()
+    stdin.write(decklinkHeader(DECKLINK_SOUND, bytes, Math.max(-1e6, Math.min(1e6, Math.round(lead) || 0))))
+    stdin.write(new Uint8Array(pcm.buffer, pcm.byteOffset, bytes))
+    stdin.uncork()
   }
 
   /** Puts the card back on its own picture and ends the program */

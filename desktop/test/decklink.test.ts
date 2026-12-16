@@ -1,4 +1,5 @@
-// The DeckLink output without a DeckLink: bve-decklink's list, its dump device and its errors, through the app's own class.
+// The DeckLink output without a DeckLink: bve-decklink's list, its dump device, its sound and its errors, through the app's
+// own class.
 // npm test. BVE_DECKLINK names the program, from desktop/. Without it, ../build/bve-decklink is tried, and the test is
 // skipped if that is missing.
 import assert from 'node:assert/strict'
@@ -7,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DecklinkOut } from '../src/main/decklink'
-import { DECKLINK_FRAME_BYTES, DECKLINK_HEIGHT, DECKLINK_WIDTH } from '../src/shared/decklink'
+import { DECKLINK_BLOCK, DECKLINK_CHANNELS, DECKLINK_FRAME_BYTES, DECKLINK_FRAME_MS, DECKLINK_HEIGHT, DECKLINK_SAMPLE_RATE, DECKLINK_WIDTH } from '../src/shared/decklink'
 import type { DecklinkState } from '../src/shared/types'
 
 const UYVY_BYTES = DECKLINK_WIDTH * DECKLINK_HEIGHT * 2
@@ -74,6 +75,8 @@ else {
     }
     console.log(`decklink, dump device: ok (${frames.length} frames; driver ${driver ? 'installed' : 'not installed'})`)
 
+    await sound(binary, dir)
+
     // wrong data ends it
     const child = spawn(binary, [], { stdio: ['pipe', 'pipe', 'inherit'] })
     let said = ''
@@ -86,4 +89,97 @@ else {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+}
+
+/**
+ * Sound through the dump device, sent as the app sends it: a block of 512 sample frames as soon as its last sample is due,
+ * pictures at 30000/1001 a second. Channel 1 has 1 kHz at half scale, channel 2 600 Hz at a quarter, channel 3 a click
+ * when a white picture goes, the rest nothing. Four white pictures, each a quarter of a frame later in the device's frame
+ * than the one before. The dump must have the tones on their channels at their levels, 8008 sample frames for each 5
+ * pictures, no gaps, and each click within half a frame (and a few ms) of its picture, and on average within a few ms.
+ */
+async function sound(binary: string, dir: string): Promise<void> {
+  const dump = join(dir, 'sound.uyvy')
+  const logs: string[] = []
+  const out = new DecklinkOut(binary, () => undefined, (lines) => logs.push(...lines), { ...process.env, BVE_DECKLINK_DUMP: dump })
+  await out.refresh()
+  await out.play('dump')
+  const RATE = DECKLINK_SAMPLE_RATE, CH = DECKLINK_CHANNELS, FULL = 2 ** 31 - 1
+  const white = new Uint8ClampedArray(DECKLINK_FRAME_BYTES).fill(255)
+  const black = new Uint8ClampedArray(DECKLINK_FRAME_BYTES)
+  for (let i = 3; i < black.length; i += 4) black[i] = 255
+  const FLASHES = [30, 50, 70, 90] // pictures
+  const SECONDS = 4
+  const clicks: number[] = []
+  const t0 = performance.now()
+  let block = 0, picture = 0, shift = 0, sent = 0
+  while (performance.now() - t0 < SECONDS * 1000) {
+    const now = performance.now() - t0
+    while (picture * DECKLINK_FRAME_MS + shift <= now) {
+      const flash = FLASHES.includes(picture)
+      out.frame(flash ? white : black)
+      if (flash) {
+        clicks.push(Math.round(((performance.now() - t0) / 1000) * RATE))
+        shift += DECKLINK_FRAME_MS / 4
+      }
+      picture++
+    }
+    while (((block + 1) * DECKLINK_BLOCK * 1000) / RATE <= now) {
+      const pcm = new Int32Array(DECKLINK_BLOCK * CH)
+      for (let i = 0; i < DECKLINK_BLOCK; i++) {
+        const k = block * DECKLINK_BLOCK + i
+        pcm[i * CH] = Math.round(0.5 * FULL * Math.sin((2 * Math.PI * 1000 * k) / RATE))
+        pcm[i * CH + 1] = Math.round(0.25 * FULL * Math.sin((2 * Math.PI * 600 * k) / RATE))
+        if (clicks.some((c) => k >= c && k < c + 48)) pcm[i * CH + 2] = Math.round(0.9 * FULL)
+      }
+      out.sound(pcm)
+      block++
+      sent++
+    }
+    await sleep(1)
+  }
+  await out.play('')
+  await out.stop()
+
+  const video = readFileSync(dump)
+  const frames = video.length / UYVY_BYTES
+  const raw = readFileSync(dump + '.pcm')
+  assert.equal(raw.length % (CH * 4), 0)
+  const pcm = new Int32Array(raw.buffer, raw.byteOffset, raw.length / 4)
+  const samples = pcm.length / CH
+  const channel = (c: number, from: number, to: number) => Array.from({ length: to - from }, (_, i) => pcm[(from + i) * CH + c] / FULL)
+  // as long as the pictures, give or take a frame or two at the ends: 8008 for each 5
+  assert.ok(Math.abs(samples - (frames * 8008) / 5) < 3 * 1602, `${samples} sample frames for ${frames} pictures`)
+
+  // in the middle, from 1 s to the end less 0.5 s: tones on 1 and 2, nothing on 4-8, no gaps
+  const [from, to] = [RATE, samples - RATE / 2]
+  const rms = (xs: number[]) => Math.sqrt(xs.reduce((sum, x) => sum + x * x, 0) / xs.length)
+  const tone = (xs: number[], hz: number) => {
+    let [re, im] = [0, 0]
+    xs.forEach((x, i) => ((re += x * Math.cos((2 * Math.PI * hz * i) / RATE)), (im += x * Math.sin((2 * Math.PI * hz * i) / RATE))))
+    return (2 * Math.hypot(re, im)) / xs.length
+  }
+  const [one, two] = [channel(0, from, to), channel(1, from, to)]
+  assert.ok(Math.abs(rms(one) - 0.5 / Math.SQRT2) < 0.005, `channel 1 at ${rms(one)}`)
+  assert.ok(Math.abs(rms(two) - 0.25 / Math.SQRT2) < 0.005, `channel 2 at ${rms(two)}`)
+  assert.ok(tone(one, 1000) > 0.49 && tone(one, 600) < 0.01, `channel 1: ${tone(one, 1000)} at 1 kHz, ${tone(one, 600)} at 600 Hz`)
+  assert.ok(tone(two, 600) > 0.24 && tone(two, 1000) < 0.01, `channel 2: ${tone(two, 600)} at 600 Hz, ${tone(two, 1000)} at 1 kHz`)
+  for (let c = 3; c < CH; c++) assert.ok(channel(c, 0, samples).every((x) => x === 0), `channel ${c + 1} is not silent`)
+  const gaps = one.filter((x, i) => x === 0 && one[i + 1] === 0).length
+  assert.equal(gaps, 0, 'gaps in the sound')
+
+  // each click with its white picture
+  const whites = Array.from({ length: frames }, (_, i) => video[i * UYVY_BYTES + 1] === 235).flatMap((w, i, all) => (w && !all[i - 1] ? [i] : []))
+  const three = channel(2, 0, samples)
+  const heard = three.flatMap((x, i) => (x > 0.5 && !(three[i - 1] > 0.5) ? [i] : []))
+  assert.equal(whites.length, FLASHES.length, `white pictures at ${whites}`)
+  assert.equal(heard.length, FLASHES.length, `clicks at ${heard}`)
+  const offsets = heard.map((s, i) => (s / RATE - (whites[i] * 1001) / 30000) * 1000)
+  const mean = offsets.reduce((a, b) => a + b, 0) / offsets.length
+  const said = logs.find((l) => l.startsWith('DeckLink: sound: ')) ?? ''
+  const report = `clicks ${offsets.map((o) => o.toFixed(1)).join(', ')} ms after their pictures (mean ${mean.toFixed(1)}); ${frames} pictures, ${samples} sample frames; ${said.slice(10)}`
+  assert.ok(offsets.every((o) => Math.abs(o) < DECKLINK_FRAME_MS / 2 + 6), report)
+  assert.ok(Math.abs(mean) < 6, report)
+  assert.match(said, new RegExp(`^DeckLink: sound: ${sent} blocks of sound, \\d+ samples of silence put in, \\d+ dropped, \\d+ single samples dropped or doubled$`), said)
+  console.log(`decklink, sound: ok (${report})`)
 }
