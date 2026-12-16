@@ -1,3 +1,10 @@
+## 1.4.7
+- Desktop: a new icon, the REC key on a dark tile
+- Desktop: loading a video names the player's reel after the file (Auto name reels, on or off)
+- Desktop: Black tape names the recorder's reel, and keeps the last name for the next tape
+- Desktop: Reset to defaults, which asks first, then erases the EDL and the setup and starts again
+- Ctrl held on a Mac while you click an on-screen key gives its CTRL function
+
 ## 1.4.6
 - A new machine starts with PREROLL and POSTROLL TIME at 2:00
 - Desktop: DeckLink output, NTSC 525i59.94, with the monitor's sound: the loudspeakers on 1-2, A1-A4 on 3-6
