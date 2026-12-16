@@ -82,7 +82,7 @@ When you start the emulator with `npm start`, these options change where the pul
 
 ## Keyboard
 
-The small top legend on a key is its SHIFT function and the bottom legend its CTRL function. Hold Shift or Ctrl on your own keyboard, or click SHIFT or CTRL before the key.
+The small top legend on a key is its SHIFT function and the bottom legend its CTRL function. Hold Shift or Ctrl on your own keyboard while you type or click the key, or click SHIFT or CTRL before the key.
 
 Letters, digits and Space are the same positions on the Sony keyboard: A is P1, V is PLAY and Space is ALL STOP. The others are:
 
