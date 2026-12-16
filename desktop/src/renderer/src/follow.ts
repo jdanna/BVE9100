@@ -17,6 +17,12 @@ const SEEK_LEAD = 0.06 // what a seek costs while rolling
 const SEEK_REST = 400 // ms between seeks while rolling, so one can finish before it is judged
 const MIN_RATE = 0.25
 const MAX_RATE = 4
+/** Easing changes the speed by this much at most: with preservesPitch off, more is heard as the pitch going up and down */
+const MAX_EASE = 0.03
+const MAX_START = 0.2 // s; the most a video is started ahead
+/** s from play() to the picture moving, learnt at each start of any video: a video is started that much ahead, so that it
+ *  need not catch up, which would be heard as a change of pitch */
+let startLag = 0.025 // as measured on Linux (2026-12-15), until the first start says
 
 /** Where a deck is now, worked out from its last reading */
 export interface DeckAt {
@@ -46,6 +52,9 @@ export class Follower {
   private settle = false // just stopped: the picture on screen need not be the one at currentTime
   private off = 0 // averaged, seconds
   private easing = false
+  /** where it was started, until it moves; NaN: not starting */
+  private startedAt = NaN
+  private startedWhen = 0
   constructor(private video: HTMLVideoElement) {
     // a change of speed then only shifts the pitch by as much, instead of breaking up the sound
     video.preservesPitch = false
@@ -64,18 +73,27 @@ export class Follower {
       speed *= rate
       const off = v.currentTime - target
       if (v.paused) {
-        this.seek(target)
+        this.seek(target + startLag * speed)
+        this.startedAt = v.currentTime
+        this.startedWhen = performance.now()
         v.playbackRate = speed
         v.play().catch(() => undefined)
+      } else if (!Number.isNaN(this.startedAt)) {
+        // starting: the first time it moves tells how long a start takes
+        if (v.currentTime !== this.startedAt && !v.seeking) {
+          if (Math.abs(off) < SEEK_OFF) startLag = Math.max(0, Math.min(MAX_START, startLag - off / speed))
+          this.startedAt = NaN
+        } else if (performance.now() - this.startedWhen > 1000) this.startedAt = NaN // it does not start: judged as usual
       } else if (Math.abs(off) > SEEK_OFF) {
         if (!v.seeking && performance.now() - this.lastSeek > SEEK_REST) this.seek(target + SEEK_LEAD * speed)
       } else {
         this.off += (off - this.off) * AVERAGE
         this.easing = Math.abs(this.off) > (this.easing ? ON_TIME : DRIFT)
-        const rate = this.easing ? speed * (1 - Math.max(-0.1, Math.min(0.1, this.off * 1.5))) : speed
+        const rate = this.easing ? speed * (1 - Math.max(-MAX_EASE, Math.min(MAX_EASE, this.off * 1.5))) : speed
         if (Math.abs(v.playbackRate - rate) > (this.easing ? 0.004 : 0)) v.playbackRate = rate
       }
     } else {
+      this.startedAt = NaN
       if (!v.paused) {
         v.pause()
         this.settle = true
