@@ -198,7 +198,9 @@ async function sound(binary: string, dir: string): Promise<void> {
   const said = logs.find((l) => l.startsWith('DeckLink: sound: ')) ?? ''
   const report = `clicks ${offsets.map((o) => o.toFixed(1)).join(', ')} ms after their pictures (mean ${mean.toFixed(1)}); ${frames} pictures, ${samples} sample frames; ${said.slice(10)}`
   assert.ok(offsets.every((o) => Math.abs(o) < DECKLINK_FRAME_MS / 2 + 6), report)
-  assert.ok(Math.abs(mean) < 6, report)
+  // Windows's timers tick about every 15.6 ms, so there this test sends its blocks of sound late, and the sound lands a
+  // steady 10-15 ms after the pictures on the CI machines: there it may be off by half a frame, elsewhere 6 ms
+  assert.ok(Math.abs(mean) < (process.platform === 'win32' ? DECKLINK_FRAME_MS / 2 : 6), report)
   assert.match(said, new RegExp(`^DeckLink: sound: ${sent} blocks of sound, \\d+ samples of silence put in, \\d+ dropped, \\d+ single samples dropped or doubled$`), said)
   console.log(`decklink, sound: ok (${report})`)
 }
