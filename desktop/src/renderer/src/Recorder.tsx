@@ -47,11 +47,13 @@ export default function Recorder({ state, blacking, onBlacking, send }: Props): 
       </div>
       <Transport role="R" deck={recorder} at={state.at} name={
         <>
-          {/* in the 2x2 layout, in place of PGM / Tape under the picture */}
-          <span className={`${styles.choice} ${styles.pgmBox}`}>
-            <button aria-pressed={showing === 'program'} title="On: watch what would be recorded. Off: watch the record tape. It switches by itself for an edit, a new source and a recording" onClick={() => setShowing(showing === 'program' ? 'tape' : 'program')}>PGM</button>
+          {/* in the 2x2 layout, in place of the name and of PGM / Tape under the picture, as P3 / AX1 on the third monitor */}
+          <span className={`${styles.choice} ${styles.pgmBox}`} role="group" aria-label="Recorder monitor">
+            {(['program', 'tape'] as const).map((what) => (
+              <button key={what} aria-pressed={showing === what} title={what === 'program' ? 'Watch what would be recorded. It goes here by itself for an edit or a preview, or a new source' : 'Watch the record tape. It goes here by itself while the recorder records'} onClick={() => setShowing(what)}>{what === 'program' ? 'PGM' : 'R'}</button>
+            ))}
           </span>
-          <b title={recorder && `Port ${recorder.port}`}>R</b>
+          <b className={styles.rName} title={recorder && `Port ${recorder.port}`}>R</b>
         </>
       } send={(command) => {
         setShowing('tape')
