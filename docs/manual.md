@@ -104,6 +104,48 @@ Switch **F keys** to **Source** (Shift+Space) to use them as source keys: Esc is
 
 Press **JOG**, **SHTL** or **DMC**, then drag the dial or scroll over it. In shuttle, the further you drag, the faster the deck winds. The dial stays with its deck when you select another one. Press JOG or SHTL again to take it along, as on the real machine.
 
+## Floppy
+
+The desktop app uses a folder on your computer as the floppy in the editor's drive B. EDLs that you save to drive B appear in the folder as files. EDL files that you put in the folder load in the editor, also CMX 3600 EDLs from other edit systems.
+
+1. Press **Floppy**, right of Palette, over the editor.
+2. Press **Choose folder…** and choose a folder. The folder goes in drive B at once. The green light on the button shows that it is in the drive.
+
+The app keeps the folder and puts it in drive B again at the next start, when the editor has started. Drive A keeps the system disk.
+
+### Save an EDL
+
+1. Press **SAVE EDL** (SHIFT+2), then **F1** (MFD) and **F2** (B(MFD)).
+2. Type a name of up to six letters and digits, then **ENTER**.
+3. Type a comment, or none, then **ENTER**.
+4. Press **ENTER** three times: first edit, last edit, START OK.
+
+A few seconds later the file is in the folder, for example `SHOW1.EDL`. If the name is there already, the editor asks "FILE NAME NOT UNIQUE OK ?". **YES** replaces the file and keeps the old one as `SHOW1_A@.EDL`, which the editor lists as deleted (`*A`).
+
+The editor writes in the format set in INIT MENU 2, item 3 **EDL FORMAT**. BVE-9100, the default, keeps everything the editor knows. Choose **CMX** to save a CMX 3600 EDL that other systems read. The BVE-9100 format is text with the eighth bit of each byte used for parity, so it looks garbled in a text editor.
+
+### Load an EDL
+
+1. Put the EDL file in the folder. Files that end in `.edl` are for the editor.
+2. If the floppy is in the drive, press **Refresh** in the Floppy panel. New and changed files show **new** or **changed** until you do.
+3. Press **LOAD EDL** (SHIFT+1), then **F1** (MFD) and **F2** (B(MFD)).
+4. Move to the file with ↑ and ↓, newest first, then press **ENTER**.
+5. Press **F2** (REPLACE) and **F2** (CLEAR EDL) to replace the EDL in the editor, then **ENTER**. Or press **F1** (ASSEMBLE) to add it to the end.
+
+The editor reads its own EDLs and CMX 3600 EDLs, whatever EDL FORMAT is set to.
+
+- **File names:** the editor shows names of up to eight characters. A longer name is shortened to six letters and digits for the floppy: `Night News.edl` is `NIGHTN.EDL` in the editor. The panel shows both names. When you save over `NIGHTN.EDL`, the editor writes to `Night News.edl`.
+- **Reel names:** the editor knows reels by numbers of up to four characters. In a CMX EDL, reel `001` is reel 0001, which P1 has as you get it. `AX` is AUX and `BL` is black. A longer reel name, such as `A001C003`, does not come through as it is. Give the reels short names before you load the EDL.
+
+### The panel
+
+- **Refresh** puts the folder in drive B again, with what changed on your computer. For the editor, this is a new disk.
+- **Eject** takes the floppy out. The editor then says "DRIVE B(MFD) NOT READY". **Insert** puts it back.
+- **Open folder** shows the folder in your file manager.
+- **Change…** puts another folder in the drive.
+
+A floppy holds 1.44 MB. Other small files with short names, such as setups saved with SAVE SSU (`.SS1`), also go on the floppy. If the editor deletes a file from the floppy, the file goes to your computer's Trash (Recycle Bin on Windows).
+
 ## Screen Colors
 
 **Palette** edits the editor's 16 colors. Pick your own or load a preset, then press **Inject into SRAM** to apply them.
@@ -142,6 +184,12 @@ curl http://127.0.0.1:8090/palette                              # the 16 colors,
 
 Post 48 numbers, 0-63, to `/palette` to set the colors.
 
+```sh
+curl -d "$PWD/edls.img" http://127.0.0.1:8090/disk/b              # put a 1.44 MB FAT12 image in drive B; post nothing to eject
+curl http://127.0.0.1:8090/disks                                # what is in each drive, and how much the editor wrote to it
+curl http://127.0.0.1:8090/disk/b -o now.img                    # the image in drive B as it is now
+```
+
 How the editor itself talks to its devices is in [RS-422 protocols](rs422-idc.md).
 
 ## The Editor's Memory
@@ -160,7 +208,7 @@ To start over with a new machine, quit and delete `sram.bin`. This erases the ED
 
 The desktop app keeps copies of the last ten memories in `backups`, in the same folder. To go back to one, quit and put it in place of `sram.bin`.
 
-The floppy disks are new at every start, so an EDL saved to floppy is gone after you quit.
+In the desktop app, use the floppy folder (see [Floppy](#floppy)) to keep EDLs on floppy: an EDL saved to drive B lands in that folder as a file. Without a floppy folder, and in `npm start` and the browser, the floppy disks are new at every start, so an EDL saved to floppy is gone after you quit.
 
 ## Assigning the Decks
 
