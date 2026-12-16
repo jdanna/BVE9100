@@ -1,3 +1,12 @@
+## 1.5.0
+- Web: the desktop app in your browser: three players with your own video files, the recorder and its record tape, the switcher, the four-track mixer and the viewers, beside the editor
+- Web: load a video with Load... or drop it on a player; Chrome and Edge open the same files again after a reload
+- Web: AUTO REC, manual recordings, Black tape and Undo rec, with sound through the mixer
+- Web: projects save and open as .bveproj files, the same as the desktop app's
+- Web: a File menu in the top bar, with the desktop app's shortcuts
+- Web: not yet in the browser: Export, the DeckLink output, the floppy folder and the MAXINE! key on AX1
+- Web: on a phone the app starts with the display and keyboard only
+
 ## 1.4.7
 - Desktop: a new icon, the REC key on a dark tile
 - Desktop: loading a video names the player's reel after the file (Auto name reels, on or off)

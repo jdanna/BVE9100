@@ -244,13 +244,13 @@ The setup, device assignment, palette and EDL are kept between sessions, as in t
 | Desktop app, Windows | `%APPDATA%\BVE-9100\machine` |
 | Desktop app, Linux | `~/.config/BVE-9100/machine` |
 | `npm start` | `work/run/sram.bin` in the repository |
-| Browser | In that browser. **Reset...** starts over |
+| Web version | In that browser, with the settings and the record tape |
 
-To start over with a new machine, press **Reset to defaults**, left of Start emulator, and confirm. This erases the EDL, the setup and the INIT settings (`sram.bin` and `eeprom.bin`), then starts the emulator again. The old memory goes to `backups` first. Outside the desktop app, quit and delete `sram.bin`.
+To start over with a new machine, press **Reset to defaults**, left of Start emulator, and confirm. This erases the EDL, the setup and the INIT settings (`sram.bin` and `eeprom.bin`), then starts the emulator again. The old memory goes to `backups` first. The web version has the same button, but keeps no backup. Outside the apps, quit and delete `sram.bin`.
 
 The desktop app keeps copies of the last ten memories in `backups`, in the same folder. To go back to one, quit and put it in place of `sram.bin`.
 
-In the desktop app, use the floppy folder (see [Floppy](#floppy)) to keep EDLs on floppy: an EDL saved to drive B lands in that folder as a file. Without a floppy folder, and in `npm start` and the browser, the floppy disks are new at every start, so an EDL saved to floppy is gone after you quit.
+In the desktop app, use the floppy folder (see [Floppy](#floppy)) to keep EDLs on floppy: an EDL saved to drive B lands in that folder as a file. Without a floppy folder, and in `npm start`, the floppy disks are new at every start, so an EDL saved to floppy is gone after you quit. The web version keeps the floppy disks in the browser with the memory.
 
 ## Assigning the Decks
 
@@ -259,3 +259,31 @@ A new machine has its decks assigned. After a factory reset, assign them once:
 1. Press **INIT**, then **F3** (ASSIGN).
 2. Press **F7** for the second page, then **F4** (DFLT ALL) and **YES**.
 3. Press **RET** until you are back on the edit page.
+
+## Web Version
+
+The web version at [bve.retrograde.tools](https://bve.retrograde.tools) is the desktop app in your browser: the players, the recorder and its record tape, the switcher, the mixer, the viewers and the editor. Press **Launch in browser** on its start page. The emulator starts by itself. Use a recent Chrome or Edge: they do the most (see Your Video Files).
+
+Most of this manual is true for it too. These are the differences.
+
+### Your Video Files
+
+- **Load...** on a player opens a file dialog. You can also drop a file on a player.
+- The browser plays the files as they are. It makes no preview copies, so it plays only what it can play itself: H.264, HEVC on some computers, VP8, VP9 and AV1 video, AAC, MP3, Opus, FLAC and WAV sound, in MP4, MOV, WebM or WAV files. For a file it cannot play, such as ProRes, DV or MPEG-2, the player says so. Convert such a file to H.264 in MP4, or use the desktop app.
+- The browser plays the first sound stream of a file only. Its channels are the player's tracks.
+- An interlaced HD video plays as whole frames, not as a picture for each field.
+- Chrome and Edge remember the files that you chose. After a reload, a bar at the bottom of the page lists them. Press **Allow access** to let the page read them again. Other browsers cannot open a file by themselves: press **Find files...** in the bar and choose the files again, or load or drop them again on their players. The same file, with the same name, size and date, is the same tape.
+
+### File Menu
+
+The browser has no menu bar for the app, so the commands of the desktop's File and Tape menus are in the **File** menu at the left of the top bar: Open project, Save project, Save project as, Black tape, Undo last recording and Redo recording. The shortcuts are the same as on the desktop (Ctrl+S, or Cmd+S on a Mac, and so on). The browser keeps Ctrl+1 to Ctrl+8 for its tabs: use the buttons in the top bar to show and hide the sections.
+
+**Save project** saves a `.bveproj` file, the same as the desktop app's. In Chrome and Edge it asks where the first time and then saves to the same file. Other browsers download a new copy each time. **Open project** opens a project from the desktop app too. Its video files are found by their names: choose them with **Find files...**.
+
+### Not in the Web Version
+
+- **Export** of the tape. Use the desktop app, or open the project there.
+- The **DeckLink** output and the **floppy folder**. The emulator still has its floppy disks.
+- **AX1**, the live MAXINE! Studio key, and **KEY ON**. AX1 is black. AX2, bars and tone, works.
+
+The record tape, the settings and the editor's memory stay in the browser that you use. Clearing the site's data in the browser erases them. On a phone, the app starts with only the editor's display and keyboard. Turn the other sections on in the top bar, which scrolls sideways.

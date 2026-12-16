@@ -72,12 +72,14 @@ GPI options and control over HTTP are in `docs/manual.md`.
 
 ## Web version
 
-The emulator builds to WebAssembly and runs as a static site. Each browser keeps its own machine in IndexedDB. Building it needs
-Node and [Emscripten](https://emscripten.org/) in `~/emsdk`:
+The web version is the desktop app's interface in the browser. The emulator builds to WebAssembly and runs in a worker.
+The whole site is static. Each browser keeps its own machine, settings, record tape and chosen files. Building it needs
+Node, the desktop app's packages and [Emscripten](https://emscripten.org/) in `~/emsdk`:
 
 ```sh
 git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
 (cd ~/emsdk && ./emsdk install latest && ./emsdk activate latest)
+(cd desktop && npm ci)
 
 npm run snapshot:web   # default machine: sampled from the emulator running on port 8090
 npm run build:web      # builds dist-web/ (BVE_SKIP_EMULATOR=1 reuses the last emulator build)
@@ -86,7 +88,72 @@ npm run test:web       # boots it in headless Chrome and checks it
 npm run deploy:web     # builds and publishes to Cloudflare Pages (npx wrangler login first)
 ```
 
-The Pages project is `bve9100-emulator`. The landing page is `web/landing.html`, and its changelog is `web/CHANGELOG.md`.
+The Pages project is `bve9100-emulator`. The landing page is `web/landing.html`, styled by `web/web.css`, and its changelog
+is `web/CHANGELOG.md`.
+
+### How it is made
+
+`scripts/build-web.mjs` puts these into `dist-web/`:
+
+| File | From | What it is |
+|---|---|---|
+| `index.html`, `app/` | `desktop/src/web/`, `desktop/vite.web.config.ts` | the landing page, then the interface (Vite) |
+| `editor.html` | `ui/index.html` with `web/editor.js` | the editor's page (display and keyboard) for the interface's frame |
+| `worker.js` | `web/worker.js` | runs the emulator |
+| `emulator/` | `build-web/`, `web/defaults/` | `bve9100.js` and `.wasm`, the default machine, `manifest.json` |
+
+The interface is `desktop/src/renderer/src`, the same code as on the desktop. It uses only `Platform`
+(`desktop/src/shared/types.ts`). `desktop/src/web/platform.ts` implements it in the page, and `install.ts` puts it at
+`window.bve` before the interface loads, as the preload script does. `main.tsx` loads the interface only after
+**Launch in browser**: the landing page comes up at once, and the sound starts after a click, as browsers want.
+
+* **Emulator** (`emulator.ts`): it starts, stops and resets `web/worker.js`, and reads the decks 30 times a second, as
+  `src/main/emulator.ts` does. The worker answers the emulator API by messages: `req` for one request, `poll` for
+  `/status` and `/devices` at one moment, with `Date.now()` of the reading. The worker paces the machine itself, so
+  `poll` sets `realtime` when the fast-forward ends. Its boot progress and its speed go to `EmulatorState.note`, which
+  the top bar shows. What the emulator prints goes to the log. Reset to defaults asks with `confirm()`, then the worker
+  empties the saved machine and a new worker starts from the defaults.
+* **Editor's page**: `editorUrl` is `editor.html?embed`, on the same origin. `web/editor.js` sends the page's `fetch()`
+  calls to the API to `window.parent.bveRequest`, which the worker answers. It also gives Ctrl keys (Cmd on a Mac) to
+  `window.parent.bveShortcut`, so that the shortcuts of the desktop's menu work while the editor has the keyboard.
+  Opened on its own, `editor.html` goes to the main page.
+* **Media** (`media.ts`, `probe.ts`): files come from a file dialog or a drop, and play from object URLs. A file's key is
+  `name|size|date`, so the same file chosen again is the same tape. With the File System Access API (Chrome, Edge),
+  the file's handle goes into IndexedDB (`bve9100-app`, store `media`), and the file opens again after a reload. When
+  the browser wants permission first, or has no handle, a bar at the bottom lists the files that are waited for, with
+  **Allow access** and **Find files…**. A file found there, or loaded or dropped again, plays at once. A path from a
+  desktop project matches a file of the same name. `probe.ts` reads what ffprobe gives the desktop: the picture
+  (size, pixel shape, scan, frame rate) and the channels of each audio stream, from MP4 and QuickTime boxes, the
+  WebM/Matroska Tracks element and WAV. For other files the video element gives the size, and a short silent play
+  with `requestVideoFrameCallback` measures the frame rate. The browser plays only the first audio stream, so its
+  channels are the tracks. There is no ffmpeg, so there are no preview copies: `makePreview` gives a sound-only file a
+  second address, and for a picture the browser cannot show it says why (ProRes, DV, MPEG-2 and the like), so the
+  player shows that. An interlaced file that is not NTSC plays as frames: the desktop makes a picture of each field
+  for it.
+* **Settings** are in `localStorage` (`bve9100-settings`). The record tape is in IndexedDB (`bve9100-app`, store
+  `app`), kept a moment after each change and when the page goes away. The machine is in IndexedDB (`bve9100`, store
+  `files`), as the worker keeps it.
+* **Projects** (`projects.ts`) are the desktop's `.bveproj` files. With the File System Access API, Save writes the same
+  file again; otherwise each save is a download, and Open takes a file from a file dialog.
+* `Platform.menuBar` is false: the top bar has a **File** menu for the commands of the desktop's File and Tape menus.
+  The shortcuts are the desktop's. A browser keeps some of them (Ctrl+1 to Ctrl+8 go to its tabs).
+* On a phone (a touch screen under 600 px), the interface starts with the display and keyboard only, and its top bar
+  scrolls sideways. The editor's page has its own phone layout, as before.
+
+Left out, because a browser has no equivalent: the floppy folder and the DeckLink output (`Platform.floppy` and
+`Platform.decklink` are missing, so their buttons are not there) and the MAXINE!'s live key (`keyStream` is empty, so
+there is no AX1 picture, no P3 / AX1 choice and no KEY ON). Export is left out too (`exportTape` is missing, so its
+button and menu item are not there). An exact export needs each source's frames decoded in step with the tape map,
+which in a browser means a WebCodecs demuxer and decoder for each container, and the audio of every file. That is a
+large piece of work for a later version.
+
+The web version replaces the earlier editor-only page (`web/web.js`). That page is the interface with every section
+but the display and keyboard turned off, which is how a phone starts.
+
+`npm run test:web` (`scripts/headless/web-boot.mjs`) checks the landing page, the boot and its speed, the editor's
+page in the frame, the save to IndexedDB, a video dropped on P1 (`scripts/headless/media/clip.mp4`) that plays with its
+deck and is heard on the mixer's meters, the switcher and the mixer, Stop, and a second visit from the saved machine.
+`desktop/test/probe.test.ts` (`npm test` in `desktop/`) checks `probe.ts`.
 
 ## Layout
 
@@ -329,7 +396,8 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   clicks land 2 ms after their pictures on average, from 14 ms before to 9 ms after by the run. A picture that comes just after the card takes one waits a
   frame, so a single click is up to half a frame from its picture, by where the app's frames fall in the card's.
 * The floppy folder: a folder of the computer is the floppy in drive B. See Floppy disks below.
-* `src/shared/types.ts` `Platform` is all the interface needs from Electron; a web version only has to implement that.
+* `src/shared/types.ts` `Platform` is all the interface needs from Electron. The web version implements it in the page
+  (`src/web/platform.ts`, see Web version above).
 
 For tests, `BVE_PORT`, `BVE_ROOT` and `BVE_USER_DATA` give the app an emulator port, a source folder and settings of its own.
 
