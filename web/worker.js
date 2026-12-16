@@ -71,6 +71,13 @@ async function download(url) {
   return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
 
+// What the emulator prints goes to the app's log, as the native emulator's output does on the desktop. Not the line of
+// each save, which here comes every 10 seconds.
+function log(text) {
+  console.log(text);
+  if (!/SRAM: saved/.test(text)) post({ type: 'log', text });
+}
+
 // ---- start -------------------------------------------------------------------------------------------------
 async function start() {
   status('Downloading the machine…');
@@ -96,8 +103,8 @@ async function start() {
   status('Loading the emulator…');
   M = await createBve({
     locateFile: (p) => `emulator/${p}`,
-    print: (t) => console.log(t),
-    printErr: (t) => console.log(t),
+    print: log,
+    printErr: log,
   });
   M.FS.mkdir('/bve');
   for (const [name, data] of Object.entries(files)) M.FS.writeFile(`/bve/${name}`, data);

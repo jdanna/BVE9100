@@ -23,7 +23,7 @@ export interface Reply {
 type Message =
   | { type: 'res'; id: number; status: number; ctype: string; body: string }
   | { type: 'poll'; id: number; status: Status | null; devices: Device[] | null; at: number }
-  | { type: 'status'; text: string }
+  | { type: 'status' | 'log'; text: string }
   | { type: 'speed'; pct: number | null }
   | { type: 'running' | 'stopped' | 'wiped' }
   | { type: 'failed'; text: string }
@@ -102,6 +102,9 @@ export class WebEmulator {
         if (m.text && !m.text.startsWith('Starting up')) this.onLog([m.text])
         this.note = m.text
         this.publish()
+        break
+      case 'log':
+        this.onLog([m.text])
         break
       case 'speed':
         this.note = m.pct === null ? '' : `${m.pct}% of real time`
