@@ -19,6 +19,7 @@
     "preview:web": "node scripts/headless/web-server.mjs",
     "test:edits": "node scripts/headless/edit-log.mjs",
     "test:swmem": "node scripts/headless/swmem.mjs",
+    "test:limits": "node scripts/headless/deck-limits.mjs",
     "test:autorec": "node scripts/headless/auto-rec.mjs",
     "test:floppy": "node scripts/headless/floppy.mjs",
     "test:app": "npm --prefix desktop test",
