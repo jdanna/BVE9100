@@ -317,9 +317,10 @@ export default function App(): JSX.Element | null {
           <span className={styles.meta}>{statusText(state)}</span>
         </div>
         <div className={styles.right}>
-          <label className={styles.check} title="Loading a video on P1, P2 or P3 gives that player's reel on the editor the first 6 letters and digits of the file name">
-            <input type="checkbox" checked={settings.autoReels} onChange={(e) => setSettings({ ...settings, autoReels: e.target.checked })} />Auto name reels
-          </label>
+          <button className={styles.onOff} role="switch" aria-checked={settings.autoReels} onClick={() => setSettings({ ...settings, autoReels: !settings.autoReels })}
+            title={`Auto name reels ${settings.autoReels ? 'on' : 'off'}: loading a video on P1, P2 or P3 ${settings.autoReels ? 'gives' : 'does not give'} that player's reel on the editor the first 6 letters and digits of the file name. Click to turn it ${settings.autoReels ? 'off' : 'on'}.`}>
+            <span>Auto name reels</span><i />
+          </button>
           {api.decklink && <DecklinkButton state={decklink} onOpen={() => setDecklinkForm(true)} />}
           <button className={ui.btn} disabled={state.phase === 'starting' || state.phase === 'stopping' || state.phase === 'external'}
             title="Erase the EDL, the setup and the INIT settings, and start the emulator again with the defaults. Asks first."
