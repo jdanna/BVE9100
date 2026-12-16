@@ -39,6 +39,9 @@ export function drawSource(c: CanvasRenderingContext2D, video: HTMLVideoElement,
   return drawLatest(c, video, key, fit)
 }
 
+/** Whether a canvas on a page shows: laid out, and its window not minimized or hidden */
+export const onScreen = (canvas: HTMLCanvasElement): boolean => canvas.ownerDocument.visibilityState === 'visible' && canvas.checkVisibility()
+
 /** A canvas of the frame */
 export function frameCanvas(): CanvasRenderingContext2D {
   const canvas = Object.assign(document.createElement('canvas'), { width: FRAME_WIDTH, height: FRAME_HEIGHT })
@@ -57,8 +60,17 @@ export function drawVideo(c: CanvasRenderingContext2D, video: HTMLVideoElement, 
   c.imageSmoothingEnabled = false
 }
 
-// by video element: its last picture, drawn in the frame, for while it seeks
-const latest = new WeakMap<HTMLVideoElement, { c: CanvasRenderingContext2D; key: string; fit: Fit }>()
+// by video element: its last picture, drawn in the frame, for while it seeks; and what it was drawn from, so that the
+// monitor and the program, which both draw it in a screen frame, draw the video only once, and a still not at all
+interface Latest {
+  c: CanvasRenderingContext2D
+  key: string
+  fit: Fit
+  src: string
+  time: number
+  frame: number | null
+}
+const latest = new WeakMap<HTMLVideoElement, Latest>()
 
 /** Whether drawLatest has a picture of the video to draw */
 export const hasPicture = (video: HTMLVideoElement, key: string): boolean =>
@@ -70,12 +82,17 @@ export const hasPicture = (video: HTMLVideoElement, key: string): boolean =>
 export function drawLatest(c: CanvasRenderingContext2D, video: HTMLVideoElement, key: string, fit: Fit): boolean {
   let last = latest.get(video)
   if (video.readyState >= 2 && video.videoWidth) {
-    if (!last) latest.set(video, (last = { c: frameCanvas(), key, fit }))
-    last.c.fillStyle = '#000'
-    last.c.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
-    drawVideo(last.c, video, key, fit)
-    last.key = key
-    last.fit = fit
+    const frame = document.timeline.currentTime as number | null
+    const time = video.currentTime
+    const src = video.currentSrc
+    const same = last && last.key === key && last.fit === fit && last.src === src && last.time === time && (video.paused || last.frame === frame)
+    if (!last) latest.set(video, (last = { c: frameCanvas(), key, fit, src, time, frame }))
+    if (!same) {
+      last.c.fillStyle = '#000'
+      last.c.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
+      drawVideo(last.c, video, key, fit)
+      Object.assign(last, { key, fit, src, time, frame })
+    }
   } else if (!last || last.key !== key) return false // a new framing shows once the video can be drawn again
   c.drawImage(last.c.canvas, 0, 0)
   return true

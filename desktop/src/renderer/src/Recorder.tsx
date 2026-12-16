@@ -5,6 +5,7 @@ import type { Deck, EmulatorState } from '@shared/types'
 import BlackTape from './BlackTape'
 import { recordTape, useRecordTape } from './recordTape'
 import { FRAME_HEIGHT, FRAME_WIDTH } from '@shared/frame'
+import { onScreen } from './frameCanvas'
 import { program } from './program'
 import { isSelected, select } from './select'
 import { tapePlayer } from './tapePlayer'
@@ -32,7 +33,7 @@ export default function Recorder({ state, blacking, onBlacking, send }: Props): 
   const recorder = state.devices.find((d): d is Deck => d.kind === 'vtr' && d.port === 'A')
   useEffect(() => {
     const c = canvas.current!.getContext('2d', { alpha: false })!
-    return program.onFrame((picture) => c.drawImage(picture, 0, 0))
+    return program.onFrame((picture) => c.drawImage(picture, 0, 0), () => onScreen(c.canvas))
   }, [])
   useEffect(() => program.onShowing(setShown), [])
 

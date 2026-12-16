@@ -4,7 +4,7 @@ import { fromTimecode, toTimecode } from '@shared/timecode'
 import type { Deck, EmulatorState, Media, Settings, Tape, Viewer } from '@shared/types'
 import { composes, FRAME_PLAN, planFor, tapeFrames, type RatePlan } from '@shared/rate'
 import { FIELD_DELAY, Follower, frameNow, midFrame } from './follow'
-import { drawSource, openMedia, type At } from './frameCanvas'
+import { drawSource, onScreen, openMedia, type At } from './frameCanvas'
 import LiveSource from './LiveSource'
 import { platform } from './platform'
 import { reels, type Reel } from './reels'
@@ -166,8 +166,10 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
     if (!element || !url) return
     const follower = new Follower(element)
     let frame = 0
-    // the monitor shows the frame as the recorder gets it: the file where conform() puts it
+    // the monitor shows the frame as the recorder gets it: the file where conform() puts it. Not while it is not on screen
+    // (another layout, P3 under AX1, the window minimized): the program draws the file itself.
     const show = (): void => {
+      if (!onScreen(c.canvas)) return
       c.fillStyle = '#000'
       c.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
       const { key, fit } = reel.current ?? {}

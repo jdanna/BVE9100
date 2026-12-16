@@ -58,12 +58,12 @@ async function find(key: string): Promise<string> {
 }
 
 /**
- * Plays the record tape back: follows the record deck, with picture on `canvas` (the frame, 720x486) and four tracks into the
- * mixer. Each file is drawn with the framing it was recorded with.
+ * Plays the record tape back: follows the record deck, with picture on `canvas` (the frame, 720x486, drawn when picture()
+ * asks for it) and four tracks into the mixer. Each file is drawn with the framing it was recorded with.
  */
 class TapePlayer {
   private c = frameCanvas()
-  readonly canvas = this.c.canvas
+  private readonly canvas = this.c.canvas
   /** media that cannot be opened, by name */
   readonly missing = new Map<string, string>()
   private scratch = frameCanvas()
@@ -72,6 +72,9 @@ class TapePlayer {
   private tone = sound.toneOnTape(this.tracks)
   private state: EmulatorState | null = null
   private goodAt = 0
+  /** what the canvas is to show, until something asks for it (picture()); null: black */
+  private toDraw: { picture: Layer[]; t: number } | null = null
+  private drawn = false
 
   constructor() {
     const loop = (): void => {
@@ -85,6 +88,19 @@ class TapePlayer {
     this.state = state
   }
 
+  /** The tape's picture now. It is drawn only when asked for, once for each screen frame. */
+  picture(): HTMLCanvasElement {
+    if (!this.drawn) {
+      this.drawn = true
+      if (this.toDraw) this.draw(this.toDraw.picture, this.toDraw.t)
+      else {
+        this.c.fillStyle = '#000'
+        this.c.fillRect(0, 0, WIDTH, HEIGHT)
+      }
+    }
+    return this.canvas
+  }
+
   private tick(): void {
     const { state } = this
     const deck = state?.ready ? state.devices.find((d): d is Deck => d.kind === 'vtr' && d.port === 'A') : undefined
@@ -92,8 +108,8 @@ class TapePlayer {
     if (!deck || !map.recordings.length) {
       this.voices.forEach((voice) => this.rest(voice))
       this.tone.forEach((gain) => sound.glide(gain.gain, 0))
-      this.c.fillStyle = '#000'
-      this.c.fillRect(0, 0, WIDTH, HEIGHT)
+      this.toDraw = null
+      this.drawn = false
       return
     }
     const { speed } = deck
@@ -135,7 +151,8 @@ class TapePlayer {
     }
     this.tone.forEach((gain, channel) =>
       sound.glide(gain.gain, speed > 0 && speed <= 4 ? sends[channel].filter((s) => s.media.key === BARS.key).reduce((sum, s) => sum + s.gain, 0) : 0))
-    this.draw(picture, t)
+    this.toDraw = { picture, t }
+    this.drawn = false
   }
 
   private draw(picture: Layer[], t: number): void {
