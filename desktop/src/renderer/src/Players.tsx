@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { FRAME_HEIGHT, FRAME_WIDTH } from '@shared/frame'
-import { FPS, fromTimecode, toTimecode } from '@shared/timecode'
+import { fromTimecode, toTimecode } from '@shared/timecode'
 import type { Deck, EmulatorState, Media, Settings, Tape, Viewer } from '@shared/types'
-import { Follower, frameNow } from './follow'
-import { drawLatest, openMedia } from './frameCanvas'
+import { composes, FRAME_PLAN, planFor, tapeFrames, type RatePlan } from '@shared/rate'
+import { FIELD_DELAY, Follower, frameNow, midFrame } from './follow'
+import { drawSource, openMedia, type At } from './frameCanvas'
 import LiveSource from './LiveSource'
 import { platform } from './platform'
 import { reels, type Reel } from './reels'
@@ -82,13 +83,21 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
   const [error, setError] = useState('')
   const [dropping, setDropping] = useState(false)
   const [length, setLength] = useState(0) // in frames
+  const [plan, setPlan] = useState<RatePlan>(FRAME_PLAN) // how the file's pictures go into the fields
   const [startText, setStartText] = useState('')
   const key = tape?.key
   const start = tape?.start ?? FIRST_FRAME
 
   // the latest reading, for the picture loop
-  const now = useRef({ deck, at: state.at, live: state.ready, start })
-  now.current = { deck, at: state.at, live: state.ready, start }
+  const now = useRef({ deck, at: state.at, live: state.ready, start, plan })
+  now.current = { deck, at: state.at, live: state.ready, start, plan }
+  /** where the file is for the frame drawn now */
+  const position = (): At => {
+    const { deck, at, live, start } = now.current
+    if (!deck || !live) return { mid: 0, speed: 0 }
+    const t = frameNow({ frame: deck.frame, speed: deck.speed, at })
+    return { mid: midFrame(t, t - start, deck.speed), speed: deck.speed }
+  }
 
   useEffect(() => setStartText(tape ? toTimecode(tape.start) : ''), [tape?.start, key])
 
@@ -99,10 +108,12 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
     setSoundOnly(false)
     setMaking(null)
     setLength(0)
+    setPlan(FRAME_PLAN)
     if (!key) return
     let current = true
     openMedia(key).then((media) => {
       if (!current) return
+      setPlan(planFor(media.picture))
       setUrl(media.url)
       const { tape, onTape } = latest.current
       if (tape && tape.tracks !== media.tracks) onTape({ ...tape, tracks: media.tracks })
@@ -145,7 +156,7 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
     const noPicture = element.videoWidth === 0
     if (noPicture && url !== copy) return preview()
     setSoundOnly(noPicture)
-    setLength(Math.ceil(element.duration * FPS))
+    setLength(tapeFrames(now.current.plan, element.duration))
   }
 
   useEffect(() => {
@@ -160,11 +171,12 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
       c.fillStyle = '#000'
       c.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
       const { key, fit } = reel.current ?? {}
-      if (key && fit && element.style.visibility !== 'hidden') drawLatest(c, element, key, fit)
+      if (key && fit && element.style.visibility !== 'hidden') drawSource(c, element, key, fit, position())
     }
     const loop = (): void => {
       frame = requestAnimationFrame(loop)
-      const { deck, at, live, start } = now.current
+      const { deck, at, live, start, plan } = now.current
+      follower.plan = plan
       if (!deck || !live) {
         if (!element.paused) element.pause()
         follower.follow(0, 0)
@@ -185,7 +197,7 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
   useEffect(() => {
     const element = video.current
     if (!element) return
-    const mine = (reel.current = { video: element, key: latestKey.current ?? '', fit: latest.current.tape?.fit ?? 'letterbox' })
+    const mine = (reel.current = { video: element, key: latestKey.current ?? '', fit: latest.current.tape?.fit ?? 'letterbox', at: position })
     reels.set(port, mine)
     const detach = sound.attach(port, element)
     return () => {
@@ -194,6 +206,10 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
       reel.current = null
     }
   }, [!!url])
+  // the sound waits for the picture where the picture runs ahead (follow.ts FIELD_LEAD)
+  useEffect(() => {
+    if (video.current) sound.delay(video.current, composes(plan) ? FIELD_DELAY : 0)
+  }, [!!url, plan])
   if (reel.current) {
     reel.current.key = key ?? ''
     reel.current.fit = tape?.fit ?? 'letterbox'

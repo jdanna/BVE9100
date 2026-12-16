@@ -1,3 +1,4 @@
+import { composes, FRAME_PLAN, slotLength, slotsAt, slotTime, type RatePlan } from '@shared/rate'
 import { FPS } from '@shared/timecode'
 
 const SEEK_OFF = 0.2 // rolling picture further than this from the deck (seconds) is sought, nearer is eased over
@@ -5,6 +6,13 @@ const DRIFT = 0.02 // eased back once it is this far off, on average, until it i
 const ON_TIME = 0.004
 const AVERAGE = 0.1 // share of each screen frame's reading: the decks' positions arrive with some jitter
 const SHOW_LEAD = 0.5 // frames a rolling picture takes to reach the screen
+/**
+ * Frames a file whose fields come from two pictures (shared/rate.ts) runs further ahead: the frame on the monitors needs the
+ * picture of its upper field, half a frame after its lower field, and a picture comes to hand up to a screen refresh after
+ * its time. Its sound is held back as much (FIELD_DELAY), so that it stays with the picture.
+ */
+export const FIELD_LEAD = 2
+export const FIELD_DELAY = FIELD_LEAD / FPS
 const SEEK_LEAD = 0.06 // what a seek costs while rolling
 const SEEK_REST = 400 // ms between seeks while rolling, so one can finish before it is judged
 const MIN_RATE = 0.25
@@ -18,8 +26,22 @@ export interface DeckAt {
 }
 export const frameNow = (d: DeckAt): number => d.frame + (d.speed * FPS * (Date.now() - d.at)) / 1000
 
-/** Keeps a video element on a tape frame: plays along with a rolling deck, shows single frames for anything else. */
+/**
+ * Where a file is, for the frame on the monitors at tape position `t`: the frame there is the one that begins at the nearest
+ * whole frame (the pictures run half a frame ahead, SHOW_LEAD), and `mid` is the file's position in its middle, as the export
+ * takes it. `frame`: the file's position at `t` (tape frames from its first picture), `speed` its speed against the tape.
+ */
+export function midFrame(t: number, frame: number, speed: number): number {
+  return frame + (Math.floor(t + 0.5) + 0.5 - t) * speed
+}
+
+/**
+ * Keeps a video element on a tape frame: plays along with a rolling deck, shows single frames for anything else. The file's
+ * plan (shared/rate.ts) gives its speed: a 24, 30 or 60 frame file plays 0.1 % slow.
+ */
 export class Follower {
+  /** of the file on the video element */
+  plan: RatePlan = FRAME_PLAN
   private lastSeek = 0
   private settle = false // just stopped: the picture on screen need not be the one at currentTime
   private off = 0 // averaged, seconds
@@ -33,10 +55,13 @@ export class Follower {
   follow(frame: number, speed: number): boolean {
     const v = this.video
     if (v.readyState < 1) return false
-    const onTape = frame >= 0 && frame < v.duration * FPS
+    const { plan } = this
+    const rate = plan.speed // seconds of the file in a second of tape
+    const onTape = frame >= 0 && frame < (v.duration * FPS) / rate
     const rolls = onTape && speed >= MIN_RATE && speed <= MAX_RATE
     if (rolls) {
-      const target = (frame + SHOW_LEAD) / FPS
+      const target = ((frame + SHOW_LEAD + (composes(plan) ? FIELD_LEAD * speed : 0)) / FPS) * rate
+      speed *= rate
       const off = v.currentTime - target
       if (v.paused) {
         this.seek(target)
@@ -55,10 +80,12 @@ export class Follower {
         v.pause()
         this.settle = true
       }
-      // the middle of the frame, so rounding cannot land on its neighbour; one seek at a time, always to the latest position
-      const last = Math.max(0, Math.ceil(v.duration * FPS) - 1)
-      const target = Math.min((Math.max(0, Math.min(last, Math.floor(frame + 0.01))) + 0.5) / FPS, Math.max(0, v.duration - 0.001))
-      if (!v.seeking && (this.settle || Math.abs(v.currentTime - target) > 0.25 / FPS)) {
+      // the middle of the frame, so rounding cannot land on its neighbour; one seek at a time, always to the latest position.
+      // A file whose fields come from two pictures shows the one both fields of a still have.
+      const last = Math.max(0, Math.ceil((v.duration * FPS) / rate) - 1)
+      const at = Math.max(0, Math.min(last, frame))
+      const target = Math.min(composes(plan) ? slotTime(plan, slotsAt(plan, at, 0)[0]) + slotLength(plan) / 2 : ((Math.floor(at + 0.01) + 0.5) / FPS) * rate, Math.max(0, v.duration - 0.001))
+      if (!v.seeking && (this.settle || Math.abs(v.currentTime - target) > (0.25 / FPS) * rate)) {
         this.settle = false
         this.seek(target)
       }

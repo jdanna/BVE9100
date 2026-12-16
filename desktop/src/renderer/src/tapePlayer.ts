@@ -4,8 +4,9 @@ import type { KeyLayer, Layer } from '@shared/tape'
 import type { Deck, EmulatorState } from '@shared/types'
 import { FRAME_HEIGHT, FRAME_WIDTH } from '@shared/frame'
 import { barsPicture } from './barsPicture'
-import { Follower, frameNow } from './follow'
-import { drawLatest, frameCanvas, hasPicture, openMedia } from './frameCanvas'
+import { composes } from '@shared/rate'
+import { FIELD_DELAY, Follower, frameNow, midFrame } from './follow'
+import { drawSource, frameCanvas, hasPicture, openMedia, planOf } from './frameCanvas'
 import { KeyPicture } from './keyPicture'
 import { platform } from './platform'
 import { recordTape } from './recordTape'
@@ -118,7 +119,9 @@ class TapePlayer {
 
     for (const [line, { layer, ahead, isKey }] of wanted) {
       const voice = this.voice(line, layer.media.key, layer.media.name, isKey)
-      if (voice) voice.onTape = voice.follower.follow(layer.frame - ahead * layer.speed, speed * layer.speed)
+      if (!voice) continue
+      voice.follower.plan = planOf(voice.key) // the MAXINE!'s keys are not opened: 29.97 frames
+      voice.onTape = voice.follower.follow(layer.frame - ahead * layer.speed, speed * layer.speed)
     }
     for (const voice of this.voices) if (!wanted.has(voice.line)) this.rest(voice)
 
@@ -167,7 +170,7 @@ class TapePlayer {
         to.globalCompositeOperation = 'lighter'
         to.globalAlpha = to === c ? gain : 1
         if (bars) to.drawImage(barsPicture, 0, 0)
-        else drawLatest(to, voice!.video, layer.media.key, layer.media.fit ?? 'letterbox')
+        else drawSource(to, voice!.video, layer.media.key, layer.media.fit ?? 'letterbox', { mid: midFrame(t, layer.frame, layer.speed), speed: layer.speed })
         to.globalCompositeOperation = 'source-over'
         to.globalAlpha = 1
       }
@@ -219,7 +222,10 @@ class TapePlayer {
     playable(key, isKey).then(
       (url) => {
         this.missing.delete(key)
-        if (voice.key === key) voice.video.src = url
+        if (voice.key !== key) return
+        voice.video.src = url
+        // the sound waits for the picture where the picture runs ahead (follow.ts FIELD_LEAD)
+        sound.delay(voice.video, !isKey && composes(planOf(key)) ? FIELD_DELAY : 0)
       },
       () => {
         this.missing.set(key, name)

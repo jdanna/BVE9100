@@ -38,6 +38,8 @@ class Sound {
   private taps: AnalyserNode[] = [] // A1-A4 after the faders, then left and right
   private tone: GainNode
   private set = new WeakMap<AudioParam, number>()
+  /** by player: what holds its sound back (delay) */
+  private delays = new WeakMap<HTMLMediaElement, DelayNode>()
   private samples = new Float32Array(2048)
 
   constructor() {
@@ -98,7 +100,22 @@ class Sound {
 
   /** A deck's player; its sound is then heard only through the mixer */
   attach(port: string, element: HTMLMediaElement): () => void {
-    return this.input(port, this.ctx.createMediaElementSource(element))
+    return this.input(port, this.source(element))
+  }
+
+  /** A player's sound, through a delay (`delay`) */
+  private source(element: HTMLMediaElement): AudioNode {
+    const delay = this.ctx.createDelay(0.5)
+    delay.delayTime.value = 0
+    this.ctx.createMediaElementSource(element).connect(delay)
+    this.delays.set(element, delay)
+    return delay
+  }
+
+  /** Holds a player's sound back by this many seconds: its picture runs that much ahead (follow.ts FIELD_LEAD) */
+  delay(element: HTMLMediaElement, seconds: number): void {
+    const node = this.delays.get(element)
+    if (node && node.delayTime.value !== seconds) node.delayTime.value = seconds
   }
 
   /** What the loudspeakers have: the mixer's output, or the record tape's own four tracks */
@@ -169,7 +186,7 @@ class Sound {
   voice(element: HTMLMediaElement, tracks: AudioNode): GainNode[][] {
     const { ctx } = this
     const splitter = ctx.createChannelSplitter(CHANNELS)
-    ctx.createMediaElementSource(element).connect(splitter)
+    this.source(element).connect(splitter)
     return Array.from({ length: CHANNELS }, (_, channel) =>
       Array.from({ length: CHANNELS }, (_, track) => {
         const gain = ctx.createGain()
