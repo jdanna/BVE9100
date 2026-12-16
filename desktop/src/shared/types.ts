@@ -158,6 +158,8 @@ export interface Switcher {
   take: { n: number; type: 'cut' | 'mix' | 'wipe'; from: number; to: number; frames: number }
   /** the key over the program, with the crosspoint it takes its fill from, and the level of the whole picture (0 = black) */
   keyer?: { src: number; key: Ramp; level: Ramp }
+  /** the downstream key, KEY ON on the panel: the live MAXINE! over the program, after the switcher */
+  dsk?: boolean
 }
 
 /** Going from `now` to `to`; a full change takes `frames`. 0 = there */

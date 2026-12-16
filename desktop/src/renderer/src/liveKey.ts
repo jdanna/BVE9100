@@ -1,13 +1,16 @@
 import { useSyncExternalStore } from 'react'
 import { KEY_BYTES, type KeySwitch } from '@shared/key'
-import type { KeyState } from '@shared/types'
+import type { KeyState, Switcher } from '@shared/types'
 import { KeyPicture } from './keyPicture'
 import { platform } from './platform'
 
 const HEADER = 48
 const AGAIN = 1000
 
-/** The MAXINE!, live: a source on the switcher's AX1, and a key that can be put over the program after the switcher. */
+/**
+ * The MAXINE!, live: a source on the switcher's AX1, and a key that can be put over the program after the switcher. The
+ * switcher keeps whether it is on (its downstream key, `dsk`), so that SWMEM keeps it with the panel and puts it back.
+ */
 class LiveKey {
   readonly picture = new KeyPicture()
   snapshot: { state: KeyState; on: boolean } = { state: 'off', on: false }
@@ -21,7 +24,23 @@ class LiveKey {
       this.set({ state })
     })
     platform.connectKey(true)
+    platform.onState((state) => {
+      const dsk = state.devices.find((d): d is Switcher => d.kind === 'switcher')?.dsk
+      if (dsk !== undefined && Date.now() > this.told) this.put(dsk)
+    })
     void this.read()
+  }
+
+  /** until when the switcher may not have the last change yet */
+  private told = 0
+  /** KEY ON on the panel: the key now, and the switcher told */
+  toggle(port: string | undefined): void {
+    const on = !this.snapshot.on
+    this.put(on)
+    if (port) {
+      this.told = Date.now() + 500
+      void platform.device(port, `dsk ${on ? 1 : 0}`)
+    }
   }
 
   subscribe = (listener: () => void): (() => void) => {
