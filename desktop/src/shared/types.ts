@@ -370,8 +370,8 @@ export interface Platform {
     refresh(): Promise<void>
     /** '' = off */
     play(device: string): Promise<void>
-    /** a 720x486 RGBA picture */
-    frame(rgba: Uint8ClampedArray): void
+    /** a picture: 720x486 RGBA, or UYVY as the card plays it (shared/decklink.ts); `age`: µs since its moment */
+    frame(picture: Uint8ClampedArray | Uint8Array, age: number): void
     /** a block of sound: 48 kHz, 8 channels, 32-bit, interleaved (shared/decklink.ts); `lead`: µs until it is heard */
     sound(pcm: Int32Array, lead: number): void
   }

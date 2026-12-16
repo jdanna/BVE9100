@@ -183,7 +183,7 @@ function createWindow(): void {
   ipcMain.handle('decklink:state', () => out.state)
   ipcMain.handle('decklink:refresh', () => out.refresh())
   ipcMain.handle('decklink:play', (_, device: string) => out.play(device))
-  ipcMain.on('decklink:frame', (_, rgba: Uint8Array) => out.frame(rgba))
+  ipcMain.on('decklink:frame', (_, picture: Uint8Array, age: number) => out.frame(picture, age))
   ipcMain.on('decklink:sound', (_, pcm: Int32Array, lead: number) => out.sound(pcm, lead))
 
   const key = new KeyFeed(process.env['BVE_USER_DATA'] ? file('keys') : join(app.getPath('videos'), 'BVE-9100 keys'), (state) => send('key:state', state))

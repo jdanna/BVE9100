@@ -1,6 +1,6 @@
 import { execFile, spawn, type ChildProcess } from 'child_process'
 import { existsSync } from 'fs'
-import { DECKLINK_CHANNELS, DECKLINK_COMMAND, DECKLINK_FRAME, DECKLINK_FRAME_BYTES, DECKLINK_LINE, DECKLINK_MAX_SOUND_BYTES, DECKLINK_SOUND, decklinkHeader } from '@shared/decklink'
+import { DECKLINK_CHANNELS, DECKLINK_COMMAND, DECKLINK_FRAME, DECKLINK_FRAME_BYTES, DECKLINK_LINE, DECKLINK_MAX_SOUND_BYTES, DECKLINK_SOUND, DECKLINK_UYVY, DECKLINK_UYVY_BYTES, decklinkHeader } from '@shared/decklink'
 import type { DecklinkState } from '@shared/types'
 
 const ANSWER_MS = 10000
@@ -21,7 +21,6 @@ export class DecklinkOut {
   state: DecklinkState = { driver: null, devices: [], active: null, error: null, missing: false }
   private child: ChildProcess | null = null
   private writing = false
-  private sequence = 0
   private listing: string[] = []
   private waiting: Waiting[] = []
   private stopping = false
@@ -54,14 +53,18 @@ export class DecklinkOut {
     await this.command(device ? `decklink ${device}` : 'decklink off', (kind) => kind === 'ON' || kind === 'OFF' || kind === 'ERROR')
   }
 
-  /** A 720x486 RGBA picture. One is on its way at a time: the others are dropped, as the newest wins anyway. */
-  frame(rgba: ArrayBufferView): void {
+  /**
+   * A picture: 720x486 UYVY, or RGBA, which bve-decklink converts. `age`: µs since its moment. One is on its way at a time:
+   * the others are dropped, as the program would be too far behind.
+   */
+  frame(picture: ArrayBufferView, age = 0): void {
     const stdin = this.child?.stdin
-    if (!stdin || !this.state.active || this.writing || rgba.byteLength !== DECKLINK_FRAME_BYTES) return
+    const bytes = picture.byteLength
+    if (!stdin || !this.state.active || this.writing || (bytes !== DECKLINK_FRAME_BYTES && bytes !== DECKLINK_UYVY_BYTES)) return
     this.writing = true
     stdin.cork()
-    stdin.write(decklinkHeader(DECKLINK_FRAME, DECKLINK_FRAME_BYTES, ++this.sequence))
-    const flushed = stdin.write(new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength))
+    stdin.write(decklinkHeader(bytes === DECKLINK_UYVY_BYTES ? DECKLINK_UYVY : DECKLINK_FRAME, bytes, age))
+    const flushed = stdin.write(new Uint8Array(picture.buffer, picture.byteOffset, bytes))
     stdin.uncork()
     if (flushed) this.writing = false
     else stdin.once('drain', () => (this.writing = false))
@@ -76,7 +79,7 @@ export class DecklinkOut {
     const bytes = pcm.byteLength
     if (!stdin || !this.state.active || !bytes || bytes > DECKLINK_MAX_SOUND_BYTES || bytes % (DECKLINK_CHANNELS * 4)) return
     stdin.cork()
-    stdin.write(decklinkHeader(DECKLINK_SOUND, bytes, Math.max(-1e6, Math.min(1e6, Math.round(lead) || 0))))
+    stdin.write(decklinkHeader(DECKLINK_SOUND, bytes, lead))
     stdin.write(new Uint8Array(pcm.buffer, pcm.byteOffset, bytes))
     stdin.uncork()
   }

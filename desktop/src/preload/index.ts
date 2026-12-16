@@ -67,7 +67,7 @@ const api: Platform = {
     onState: (listener) => listen('decklink:state', listener),
     refresh: () => ipcRenderer.invoke('decklink:refresh'),
     play: (device) => ipcRenderer.invoke('decklink:play', device),
-    frame: (rgba) => ipcRenderer.send('decklink:frame', rgba),
+    frame: (picture, age) => ipcRenderer.send('decklink:frame', picture, age),
     sound: (pcm, lead) => ipcRenderer.send('decklink:sound', pcm, lead)
   }
 }

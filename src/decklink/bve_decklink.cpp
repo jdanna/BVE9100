@@ -3,16 +3,17 @@
 // dispatch file finds the Desktop Video library at run time (dlopen on Linux, a CFBundle on a Mac and COM on Windows), so
 // a system without Desktop Video lists no driver.
 //
-// stdin: packets with a 16-byte little-endian header: 4 ASCII bytes of kind, u32 length, u16 width, u16 height, u32
-// sequence number, then the payload.
+// stdin: packets with a 16-byte little-endian header: 4 ASCII bytes of kind, u32 length, u16 width, u16 height, a signed
+// 32-bit number (below), then the payload.
 //   BVDC  a command, UTF-8 text: "decklink list", "decklink <name>" or "decklink off"
-//   BVDF  a frame, 720x486 RGBA (what the canvas gives). The newest frame always wins. The device shows the last one again
-//         when no new one has come.
+//   BVDY  a frame, 720x486 UYVY, as the device plays it (the app converts it on the GPU, by convert()'s formula)
+//   BVDF  a frame, 720x486 RGBA (what the canvas gives), which convert() makes UYVY.
+//         The number: how many µs ago the moment of the picture was (0: now). The pictures' moments come at the device's
+//         rate, and each device frame takes the newest picture that is due (class Picture), or shows the last one again.
 //   BVDA  sound: 48 kHz, 8 channels, signed 32-bit little-endian, interleaved. Width = 8 (channels), height = 32 (bits),
-//         and in place of the sequence number a signed 32-bit number of µs: when the app's loudspeakers play the block's
-//         last sample, from now. The app sends it as it plays it, in blocks of about 10 ms. It goes on the device's
-//         timeline beside the pictures that came in at that time (class Timeline): a player in the app shows each picture
-//         as its sound is heard. Channels: 1-2 the loudspeakers' left and right, 3-6 A1-A4 of what the recorder's monitor
+//         and the number: µs from now until the app's loudspeakers play the block's last sample. The app sends it as it
+//         plays it, in blocks of about 10 ms. It goes on the device's timeline beside the pictures of that moment (class
+//         Timeline): a player in the app shows each picture as its sound is heard. Channels: 1-2 the loudspeakers' left and right, 3-6 A1-A4 of what the recorder's monitor
 //         has, 7-8 silent. A device that can't play 8 channels gets 1-2 only.
 // The end of stdin stops the output (BVE_DECKLINK_OFF if it played) and ends the program.
 //
@@ -35,6 +36,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -176,36 +178,137 @@ bool same_iid(REFIID a, REFIID b)
 #endif
 }
 
-/** The newest picture from the app, which every device frame shows */
+// The pictures from the app for the device frames. Each has its moment (when it came in, less the age that the app gives
+// it). The app gives them moments at the device's rate, but on its own clock, and its screen refreshes, its GPU and the pipe
+// make each a few ms early or late, so the two clocks are never in step. With the newest picture taken each frame, pictures
+// whose moments fell about when the device took a frame went one frame or the other by chance: a picture shown twice, and
+// the next one dropped. So a picture waits `delay` after its moment before the device may take it, chosen so that pictures
+// become due in the middle between two device frames, where a few ms either way change nothing. Where their moments fall
+// in the device's frame is averaged over some seconds (as an angle, since it wraps around); the first picture sets the
+// delay, but never less than nearly all pictures came in after their moments lately: a picture must be there before it is
+// due. It stays as it is while pictures become due within a sixth of a frame of the middle, and come in time; past that, as
+// the two clocks drift, it is set again. That moves no picture to another frame. Only when the delay goes round a whole frame is a picture
+// shown twice or dropped, as the clocks' difference makes it. Each frame takes the newest picture that is due; the older
+// ones are dropped, and with none due the last one shows again.
 struct Picture
 {
+	static constexpr double PERIOD = 1001000.0 / 30; // µs between device frames
+	static constexpr double AVERAGE = 512;            // pictures, about 17 s
+	static constexpr size_t MAX_WAITING = 4;
+	static constexpr double TAU = 6.283185307179586;
+	static constexpr double MARGIN = 1000;    // µs between a picture coming in and becoming due, at least
+	static constexpr double LATE_AVERAGE = 64; // pictures
+
+	struct Waiting
+	{
+		std::vector<uint8_t> bytes;
+		int64_t at; // micros() of its moment
+	};
+
 	std::mutex mutex;
-	std::vector<uint8_t> latest = std::vector<uint8_t>(FRAME_BYTES);
-	bool fresh = false;
+	std::vector<uint8_t> latest = std::vector<uint8_t>(FRAME_BYTES); // the one shown last
+	std::deque<Waiting> waiting;
+	std::vector<std::vector<uint8_t>> spare;
 	unsigned repeats = 0; // device frames that showed a picture again
-	unsigned dropped = 0; // pictures that a newer one replaced before the device showed them
+	unsigned dropped = 0; // pictures that the device never showed
 
 	Picture() { fill_black(latest.data()); }
 
-	/** Swaps in a converted picture; the old one comes back in `next` */
-	void put(std::vector<uint8_t> &next)
+	/** A picture whose moment is `at` that came in at `arrived` (micros()); `next` gets a buffer for the next one */
+	void put(std::vector<uint8_t> &next, int64_t at, int64_t arrived)
 	{
 		std::lock_guard const lock(mutex);
-		latest.swap(next);
-		if (fresh)
-			dropped++;
-		fresh = true;
+		double const late = double(arrived - at);
+		double const weight = std::min(double(++m_came), LATE_AVERAGE);
+		m_lateMean += (late - m_lateMean) / weight;
+		m_lateSpread += (std::abs(late - m_lateMean) - m_lateSpread) / weight;
+		if (m_taken)
+		{
+			double const angle = TAU * std::fmod(double(at - m_taken), PERIOD) / PERIOD;
+			double const weight = ++m_seen == 1 ? 1 : AVERAGE; // the first one, then slowly
+			m_cos += (std::cos(angle) - m_cos) / weight;
+			m_sin += (std::sin(angle) - m_sin) / weight;
+			m_phase = std::fmod(std::atan2(m_sin, m_cos) / TAU * PERIOD + PERIOD, PERIOD); // after a device frame, on average
+			double const due = std::fmod(m_phase + m_delay, PERIOD);                     // when they become due, after a frame
+			// a picture must be there before it is due: nearly all of them, as they came lately
+			double const need = std::min(m_lateMean + 3 * m_lateSpread + MARGIN, 2 * PERIOD);
+			if (m_seen == 1 || std::abs(due - PERIOD / 2) > PERIOD / 6 || m_delay < need)
+			{
+				m_delay = std::fmod(PERIOD / 2 - m_phase + PERIOD, PERIOD);
+				while (m_delay < need)
+					m_delay += PERIOD;
+			}
+		}
+		if (waiting.size() >= MAX_WAITING)
+			drop();
+		waiting.push_back({ std::move(next), at });
+		if (spare.empty())
+			next.assign(FRAME_BYTES, 0);
+		else
+		{
+			next = std::move(spare.back());
+			spare.pop_back();
+		}
 	}
 
-	/** Copies the newest picture for the device to show next */
-	void take(uint8_t *to)
+	/** Copies the picture for the device frame taken now (`now`, micros()) to show. Returns how long before now, on
+	 *  average, the moments of the pictures that frames take are. */
+	int64_t take(uint8_t *to, int64_t now)
 	{
 		std::lock_guard const lock(mutex);
-		std::memcpy(to, latest.data(), FRAME_BYTES);
-		if (!fresh)
+		m_taken = now;
+		size_t due = 0;
+		while (due < waiting.size() && double(waiting[due].at) + m_delay <= double(now))
+			due++;
+		if (!due)
 			repeats++;
-		fresh = false;
+		else
+		{
+			while (due-- > 1)
+				drop();
+			spare.push_back(std::move(latest));
+			latest = std::move(waiting.front().bytes);
+			waiting.pop_front();
+		}
+		std::memcpy(to, latest.data(), FRAME_BYTES);
+		// a picture's moment is `phase` after a frame, and the first frame at least `delay` later takes it
+		return int64_t(std::ceil((m_phase + m_delay) / PERIOD) * PERIOD - m_phase);
 	}
+
+	/** Forgets the waiting pictures and the counts, for a new device */
+	void clear()
+	{
+		std::lock_guard const lock(mutex);
+		while (!waiting.empty())
+		{
+			spare.push_back(std::move(waiting.front().bytes));
+			waiting.pop_front();
+		}
+		repeats = dropped = 0;
+		m_taken = 0;
+		m_seen = 0;
+		m_cos = m_sin = 0;
+		m_came = 0;
+		m_lateMean = m_lateSpread = 0;
+		m_phase = PERIOD / 2;
+		m_delay = 0;
+	}
+
+private:
+	void drop()
+	{
+		spare.push_back(std::move(waiting.front().bytes));
+		waiting.pop_front();
+		dropped++;
+	}
+
+	int64_t m_taken = 0; // micros() of the last device frame
+	double m_cos = 0, m_sin = 0;
+	uint64_t m_came = 0;         // pictures
+	double m_lateMean = 0, m_lateSpread = 0; // µs pictures came in after their moments, on average, and how far from that
+	double m_phase = PERIOD / 2; // µs after a device frame that the pictures' moments are, on average
+	double m_delay = 0;          // µs a picture waits before a device frame may take it
+	uint64_t m_seen = 0;         // pictures that came after a device frame
 };
 
 Picture s_picture;
@@ -223,10 +326,11 @@ int64_t picture_sample(int64_t n)
 }
 
 // Puts the app's sound on the device's timeline, beside its pictures. Picture n plays at sample frame picture_sample(n).
-// The pictures give the mapping from this program's clock to the timeline: a picture that the device takes at time t came
-// in, on average, half a frame before, and plays at its frame. A block of sound goes where that mapping puts the time it
-// came in, plus its lead (when the app hears it), so sound and pictures of the same moment play together, to within half a
-// frame, as the picture does.
+// The pictures give the mapping from this program's clock to the timeline: the moment of a picture that the device takes
+// at time t is, on average, `age` before (Picture::take), and the picture plays at its frame. A block of sound goes where
+// that mapping puts the time it came in, plus its lead (when the app hears it), so sound and pictures of the same moment
+// play together, to within half a frame, as the picture does. When the pictures go to other frames (Picture's delay goes
+// round), the age steps, and the sound goes with them at once.
 // The sound comes on its own clock (the app's sound card), a little faster or slower than the device's. Its place is
 // averaged, and a difference of more than 2 ms is taken up one sample at a time, at most one in 1200: the sample frame that
 // differs least from the next is dropped or played twice. A block far from its
@@ -236,10 +340,17 @@ int64_t picture_sample(int64_t n)
 class Timeline
 {
 public:
-	/** Picture n, taken now (`at`, micros()), plays at its frame */
-	void picture(int64_t n, int64_t at)
+	/** Picture n, taken now (`at`, micros()), plays at its frame. Its pictures' moments are `age` µs before, on average. */
+	void picture(int64_t n, int64_t at, int64_t age)
 	{
-		double const offset = double(picture_sample(n)) - samples(at - PICTURE_AGE);
+		if (m_mapped && std::abs(age - m_age) > AGE_STEP)
+		{
+			// the pictures go to other frames now (Picture): the sound goes with them at once
+			m_offset += double(age - m_age) * (AUDIO_RATE / 1e6);
+			m_moved = true;
+		}
+		m_age = age;
+		double const offset = double(picture_sample(n)) - samples(at - age);
 		if (!m_mapped)
 			m_offset = offset;
 		else
@@ -260,7 +371,8 @@ public:
 			m_dropped += frames;
 			return m_write;
 		}
-		bool const resume = at - m_last > PAUSE;
+		bool const resume = at - m_last > PAUSE || m_moved;
+		m_moved = false;
 		m_last = at;
 		double const first = samples(at) + m_offset - double(frames); // where it belongs
 		double const late = double(m_write) - first;
@@ -324,8 +436,8 @@ public:
 	}
 
 private:
-	static constexpr int64_t PICTURE_AGE = 1001000 / 60;  // µs, half a frame
 	static constexpr int64_t PAUSE = 200000;              // µs without sound: a pause
+	static constexpr int64_t AGE_STEP = 1000;             // µs; a change of the pictures' age by more is a step
 	static constexpr double SOFT = AUDIO_RATE * 0.002;   // sample frames
 	static constexpr double SNAP = AUDIO_RATE * 0.060;
 	static constexpr size_t SOFT_EVERY = 1200;
@@ -351,6 +463,8 @@ private:
 
 	int64_t const m_origin = micros();
 	bool m_mapped = false;
+	bool m_moved = false;  // the pictures' age stepped: the next block goes to its place at once
+	int64_t m_age = 0;     // µs, the last
 	double m_offset = 0;   // timeline sample frame - samples(time)
 	int64_t m_write = 0;   // the next sample frame of the timeline
 	int64_t m_last = INT64_MIN / 2;
@@ -437,7 +551,7 @@ public:
 			}
 			m_frames[i]->GetBytes(&bytes);
 			m_bytes[i] = static_cast<uint8_t *>(bytes);
-			s_picture.take(m_bytes[i]);
+			m_age[i] = s_picture.take(m_bytes[i], micros());
 		}
 
 		m_output->SetScheduledFrameCompletionCallback(this);
@@ -446,7 +560,7 @@ public:
 			if (m_channels)
 				m_output->BeginAudioPreroll();
 			for (unsigned i = 0; i < PREROLL; i++)
-				schedule(m_frames[i]);
+				schedule(m_frames[i], m_age[i]);
 			if (m_channels)
 				m_output->EndAudioPreroll();
 		}
@@ -492,10 +606,7 @@ public:
 			return S_OK;
 		for (unsigned i = 0; i < PREROLL; i++)
 			if (m_frames[i] == frame)
-			{
-				s_picture.take(m_bytes[i]);
-				schedule(m_frames[i]);
-			}
+				schedule(m_frames[i], s_picture.take(m_bytes[i], micros()));
 		return S_OK;
 	}
 
@@ -533,9 +644,10 @@ public:
 	ULONG STDMETHODCALLTYPE Release() override { return 1; }
 
 private:
-	// With the lock held. The first PREROLL frames are all taken now: the last of them maps the clock, as the frames taken
-	// later do (each one is taken PREROLL - 1 frames before it plays). Silence follows while no sound comes.
-	void schedule(IDeckLinkMutableVideoFrame *frame)
+	// With the lock held. `age`: how long ago the moments of its pictures were (Picture::take). The first PREROLL frames are all taken
+	// now: the last of them maps the clock, as the frames taken later do (each one is taken PREROLL - 1 frames before it
+	// plays). Silence follows while no sound comes.
+	void schedule(IDeckLinkMutableVideoFrame *frame, int64_t age)
 	{
 		m_output->ScheduleVideoFrame(frame, m_time, FRAME_DURATION, TIME_SCALE);
 		int64_t const n = m_time / FRAME_DURATION;
@@ -543,7 +655,7 @@ private:
 		if (!m_channels || n < PREROLL - 1)
 			return;
 		int64_t const at = micros();
-		m_timeline.picture(n, at);
+		m_timeline.picture(n, at, age);
 		int64_t from, to;
 		if (m_timeline.silence(n, at, from, to))
 		{
@@ -578,6 +690,7 @@ private:
 	IDeckLinkOutput *m_output = nullptr;
 	IDeckLinkMutableVideoFrame *m_frames[PREROLL]{};
 	uint8_t *m_bytes[PREROLL]{};
+	int64_t m_age[PREROLL]{};
 	BMDTimeValue m_time = 0;
 	unsigned m_channels = 0; // of sound; 0 = none
 	Timeline m_timeline;
@@ -640,13 +753,13 @@ private:
 			std::this_thread::sleep_until(start + std::chrono::nanoseconds(n * 100'100'000 / 3));
 			if (m_stopping)
 				return;
-			s_picture.take(frame.data());
 			int64_t const at = micros();
+			int64_t const age = s_picture.take(frame.data(), at);
 			std::fwrite(frame.data(), 1, FRAME_BYTES, m_file);
 			std::fflush(m_file);
 			tick = now();
 			std::lock_guard const lock(m_mutex);
-			m_timeline.picture(n - 1, at);
+			m_timeline.picture(n - 1, at, age);
 			int64_t from, to;
 			if (m_timeline.silence(n - 1, at, from, to))
 				write(to, nullptr, 0); // the gap before `to` is silence
@@ -745,10 +858,7 @@ void open_output(std::string const &name)
 {
 	std::lock_guard const lock(s_output_mutex);
 	close_output();
-	{
-		std::lock_guard const picture(s_picture.mutex);
-		s_picture.repeats = s_picture.dropped = 0;
-	}
+	s_picture.clear();
 	std::string error;
 	if (dump_path() && name == DUMP_NAME)
 	{
@@ -832,12 +942,20 @@ int main(int argc, char **argv)
 	for (uint8_t header[16]; read_all(header, sizeof(header));)
 	{
 		uint32_t const length = u32(header + 4);
-		if (std::memcmp(header, "BVDF", 4) == 0 && length == RGBA_BYTES && u16(header + 8) == WIDTH && u16(header + 10) == HEIGHT)
+		if (std::memcmp(header, "BVDY", 4) == 0 && length == FRAME_BYTES && u16(header + 8) == WIDTH && u16(header + 10) == HEIGHT)
+		{
+			if (!read_all(next.data(), FRAME_BYTES))
+				break;
+			int64_t const now = micros();
+			s_picture.put(next, now - std::clamp(int32_t(u32(header + 12)), -1000000, 1000000), now);
+		}
+		else if (std::memcmp(header, "BVDF", 4) == 0 && length == RGBA_BYTES && u16(header + 8) == WIDTH && u16(header + 10) == HEIGHT)
 		{
 			if (!read_all(rgba.data(), RGBA_BYTES))
 				break;
+			int64_t const now = micros();
 			convert(rgba.data(), next.data());
-			s_picture.put(next);
+			s_picture.put(next, now - std::clamp(int32_t(u32(header + 12)), -1000000, 1000000), micros());
 		}
 		else if (std::memcmp(header, "BVDA", 4) == 0 && length > 0 && length <= MAX_AUDIO_BYTES && length % AUDIO_FRAME_BYTES == 0 &&
 			u16(header + 8) == AUDIO_CHANNELS && u16(header + 10) == 32)
