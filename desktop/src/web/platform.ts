@@ -125,7 +125,7 @@ function showWanted(files: string[], allow: boolean): void {
   }
   bar.replaceChildren()
   const text = document.createElement('span')
-  text.textContent = `${files.length === 1 ? 'This file was' : 'These files were'} used before: ${files.join(', ')}. ${allow ? 'Allow this page to read them again, or find them.' : 'This browser cannot open them by itself: find them again.'}`
+  text.textContent = `${files.length === 1 ? 'This file was' : 'These files were'} used before: ${files.join(', ')}. ${allow ? `Allow this page to read ${files.length === 1 ? 'it' : 'them'} again, or find ${files.length === 1 ? 'it' : 'them'}.` : `Find ${files.length === 1 ? 'it' : 'them'} again to play ${files.length === 1 ? 'it' : 'them'}.`}`
   const button = (label: string, primary: boolean, action: () => Promise<void> | void): void => {
     const b = document.createElement('button')
     b.textContent = label
