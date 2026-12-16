@@ -54,6 +54,14 @@ const api: Platform = {
   onTapeCommand: (listener) => listen('tape', listener),
   onToggle: (listener) => listen('toggle', listener),
   onViewersClosed: (listener) => listen('viewers:closed', listener),
+  floppy: {
+    state: () => ipcRenderer.invoke('floppy:state'),
+    onState: (listener) => listen('floppy:state', listener),
+    pick: () => ipcRenderer.invoke('floppy:pick'),
+    insert: () => ipcRenderer.invoke('floppy:insert'),
+    eject: () => ipcRenderer.invoke('floppy:eject'),
+    reveal: () => ipcRenderer.send('floppy:reveal')
+  },
   decklink: {
     state: () => ipcRenderer.invoke('decklink:state'),
     onState: (listener) => listen('decklink:state', listener),

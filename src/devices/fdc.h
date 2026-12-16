@@ -9,6 +9,8 @@ public:
     struct Drive {
         std::vector<uint8_t> image; std::string path; bool present = false, wp = false, dirty = false;
         int tracks = 80, heads = 2, spt = 18; int track = 0;
+        uint32_t writes = 0;            // sectors written since the disk went in
+        uint64_t changed_at = 0;        // cycle of the last write, or of the insertion
     };
     Fdc(Dmac* dma) : dma_(dma) {}
     const char* name() const override { return "FDC"; }
@@ -17,7 +19,9 @@ public:
     void tick(uint32_t cycles) override;
     void reset() override;
     bool load_image(int drive, const std::string& path, bool readonly);
+    void eject(int drive, bool write_back = true);
     void save_images();
+    bool busy() const { return busy_ || pending_ != 0; }
     // external latches
     // `external`: the 8" drives E: / F: (BKE-9510), which are not fitted and so answer "not ready"
     void select_drive(int d, bool external) { sel_ = d & 1; external_ = external; }
@@ -26,6 +30,7 @@ public:
     bool write_protected() const { return drives_[sel_].present && drives_[sel_].wp; }
     bool disk_present(int d) const { return drives_[d & 1].present; }
     const std::vector<uint8_t>& image(int d) const { return drives_[d & 1].image; }
+    const Drive& drive(int d) const { return drives_[d & 1]; }
     std::function<void(bool)> on_irq;
     std::function<void(bool)> on_drq;
     int dma_channel = 3;

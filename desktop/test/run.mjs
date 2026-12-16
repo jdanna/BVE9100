@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 const dir = mkdtempSync(join(tmpdir(), 'bve-test-'))
 try {
-  for (const name of ['frame', 'tape', 'monitor', 'export', 'decklink']) {
+  for (const name of ['frame', 'tape', 'monitor', 'floppy', 'export', 'decklink']) {
     const outfile = join(dir, `${name}.mjs`)
     await build({ entryPoints: [join(import.meta.dirname, `${name}.test.ts`)], outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'warning', alias: { '@shared': join(import.meta.dirname, '../src/shared') } })
     await import(pathToFileURL(outfile))

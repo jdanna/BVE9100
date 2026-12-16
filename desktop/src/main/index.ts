@@ -5,6 +5,7 @@ import type { ExportOptions, Project, RecordTape, Section, Settings, TapeCommand
 import { DecklinkOut } from './decklink'
 import { Emulator, type Places } from './emulator'
 import { Export } from './exporter'
+import { FloppyDrive } from './floppy'
 import { KeyFeed } from './keyFeed'
 import { addToMenu } from './linuxMenu'
 import { MEDIA_EXTENSIONS, MediaFiles, registerMediaScheme } from './media'
@@ -85,6 +86,12 @@ function windowBounds(name: string, usual: Electron.Size, least: Electron.Size):
 }
 
 let emulator: Emulator
+let floppy: FloppyDrive | null = null
+/** What the editor wrote to the floppy goes to its folder before the emulator stops */
+const stopEmulator = async (): Promise<void> => {
+  await floppy?.sync().catch(() => undefined)
+  await emulator.stop()
+}
 let decklink: DecklinkOut | null = null
 let media: MediaFiles
 let quitting = false
@@ -146,10 +153,29 @@ function createWindow(): void {
   ipcMain.on('settings:save', (_, settings: Settings) => writeJson('settings.json', settings))
   ipcMain.handle('emulator:state', () => emulator.state)
   ipcMain.handle('emulator:start', () => emulator.start())
-  ipcMain.handle('emulator:stop', () => emulator.stop())
+  ipcMain.handle('emulator:stop', () => stopEmulator())
   ipcMain.handle('emulator:edits', () => emulator.edits())
   ipcMain.handle('emulator:key', (_, code: string) => emulator.key(code))
   ipcMain.handle('emulator:device', (_, port: string, command: string) => emulator.device(port, command))
+
+  const drive = new FloppyDrive(join(PLACES.run, 'floppy-b.img'), {
+    port: () => {
+      const { phase, ready, port } = emulator.state
+      return ready && (phase === 'running' || phase === 'external') ? port : null
+    },
+    trash: (path) => shell.trashItem(path),
+    load: () => readJson<{ folder: string; inserted: boolean }>('floppy.json'),
+    save: (value) => writeJson('floppy.json', value)
+  }, (state) => send('floppy:state', state))
+  floppy = drive
+  ipcMain.handle('floppy:state', () => drive.state)
+  ipcMain.handle('floppy:pick', async () => {
+    const { filePaths } = await dialog.showOpenDialog(win, { title: 'Folder for the floppy in drive B', properties: ['openDirectory', 'createDirectory'], defaultPath: drive.state.folder ?? app.getPath('documents') })
+    if (filePaths[0]) await drive.choose(filePaths[0])
+  })
+  ipcMain.handle('floppy:insert', () => drive.insert())
+  ipcMain.handle('floppy:eject', () => drive.eject())
+  ipcMain.on('floppy:reveal', () => drive.state.folder && void shell.openPath(drive.state.folder))
 
   decklink = new DecklinkOut(DECKLINK, (state) => send('decklink:state', state), (lines) => send('log', lines))
   if (decklink.state.missing) send('log', [`bve-decklink is missing, so there is no DeckLink output. ${app.isPackaged ? 'Install the app again.' : 'Run npm run build:desktop.'}`])
@@ -300,5 +326,5 @@ app.on('before-quit', (event) => {
   if (quitting || (!emulator?.owned && !decklink?.state.active)) return
   event.preventDefault()
   quitting = true
-  Promise.allSettled([emulator?.owned ? emulator.stop() : Promise.resolve(), decklink?.stop()]).finally(() => app.quit())
+  Promise.allSettled([emulator?.owned ? stopEmulator() : Promise.resolve(), decklink?.stop()]).finally(() => app.quit())
 })

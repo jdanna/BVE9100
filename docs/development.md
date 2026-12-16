@@ -220,9 +220,89 @@ below for the packages), `npm run test:autorec` runs a six-edit list with AUTO R
   white picture, through the mixer, under Xvfb), the tone is on 1-6 at its level, Tape and PGM switch it, and in 7 runs the
   clicks land 2 ms after their pictures on average, from 14 ms before to 9 ms after by the run. A picture that comes just after the card takes one waits a
   frame, so a single click is up to half a frame from its picture, by where the app's frames fall in the card's.
+* The floppy folder: a folder of the computer is the floppy in drive B. See Floppy disks below.
 * `src/shared/types.ts` `Platform` is all the interface needs from Electron; a web version only has to implement that.
 
 For tests, `BVE_PORT`, `BVE_ROOT` and `BVE_USER_DATA` give the app an emulator port, a source folder and settings of its own.
+
+## Floppy disks
+
+### What the editor does with them (tested 2026-12-15)
+
+The BVE-9100 has two 3.5" drives, A and B (MFD). The system boots from A (EEPROM 0x7F9). The editor loads the modules on
+both system disks at boot and does not read them again. Both disks are plain MS-DOS FAT12, 1.44 MB.
+
+* **SAVE EDL** (SHIFT+2), F1 (MFD), then F1 (A) or F2 (B). The editor shows the disk's directory with only its EDL files,
+  asks for a name of up to six letters and digits and a comment of up to 40 characters, then the first and the last edit.
+  It writes `NAME.EDL` in the root directory, with date and time 0 (the BVE's RTC is not set). **LOAD EDL** (SHIFT+1) has
+  the same drive keys, a list (newest first, files with the `.EDL` extension only, eight-character names too), then
+  ASSEMBLE / REPLACE (KEEP EDL, CLEAR EDL).
+* The file format follows INIT MENU 2, item 3 EDL FORMAT: BVE-5000, CMX, BVE-9000 or BVE-9100 (the default).
+  * BVE-9000/9100: the printed list as text with **even parity in bit 7**, CR LF, and NUL bytes before some parts:
+    `\0\0`, CR LF, `\x0f@` and the comment, a line of dashes, `\0EDT REL MODE TYP ...`, `\0MASTER RECORDER REEL 0990`,
+    `BLOCK 001`, the edits (`0002 0002   VA1A2 D       01:00 01:02:00.00 01:02:02.00 01:00:33,00 01:00:35,00`; `,` is
+    drop frame), `TIME`, `END ... TOTAL TIME`, then CR LFs and NULs.
+  * CMX: plain ASCII CMX 3600 without parity: `TITLE: SONY BVE-9000 EDITING SYSTEM`, `FCM:`, then
+    `002  002     AA/V  D    030 01:02:00:00 ...`. Reel numbers have three digits (reel 0001 is `001`).
+* **LOAD EDL reads every format, whatever EDL FORMAT is set to.** Tested with CMX 3600 files as an edit system on a
+  computer writes them: CR LF or LF only, the reel in an 8-character field and the track one column further right than the
+  BVE's own (`001  001      V     C        01:01:00:00 ...`), `FCM: DROP FRAME` with `;`, `* FROM CLIP NAME` comments, `M2`
+  lines, tracks V, A, A2, AA, AA/V and B, cuts, dissolves (`D 030`) and wipes (`W001 015`), reels `AX` (aux) and `BL`
+  (black). It also reads its own format without the parity bit. So the desktop app puts CMX files on the floppy as they
+  are, with no conversion.
+* Reels: the BVE has reel numbers of up to four characters. `001` is reel 0001, `P1` becomes reel `__P1`. Longer names, as
+  `A001C003` or `TAPE12`, get a reel number of their own that is not their name (`004`, `006`).
+* Drop-frame timecode that does not exist (`01:01:00;00`) moves to the next frame (`01:01:00;02`), and the record out
+  follows the source duration.
+* A name that exists already: "FILE NAME NOT UNIQUE OK ?". YES writes the new file and keeps the old one with a delete mark,
+  renamed `123AS_A@.EDL`: the name up to six characters with `_`, a letter, `@`. The directory shows it as `*A`, and
+  DISK, HNDL FILE can take the mark off again or delete such files for good.
+* **SAVE SSU** writes the setup as `NAME.SS1` (about 20 KB).
+* An empty drive: "DRIVE B(MFD) NOT READY".
+
+### In the emulator
+
+`src/devices/fdc.cpp` keeps each image in memory and writes it back to its file when the disk comes out and at exit. The
+CPU-88 has a disk-change latch for each drive (0x0F00B004 bit 1, active low); the floppy task reads it before each access
+and clears it through 0x0F00B001 bit 4. A disk change sets it, and the editor reads the new directory at its next access.
+The firmware selects the drive and reads FDC status bit 7 (not ready) before it sends a command. Thus the emulator
+calculates that bit from the drive each time the status is read. Before, the bit kept the value of the last command, and
+the editor said "NOT READY" after an eject and a new insertion.
+
+* `--swap CYCLE:DRIVE:IMAGE` changes a disk at a cycle.
+* `POST /disk/a` or `/disk/b` with the path of an image as the body changes it at run time; an empty body ejects. The change
+  waits for the FDC to finish a command. The old image is written back to its file first, unless the new path is the same
+  file: then the file on disk wins.
+* `GET /disks`: for each drive, whether a disk is in, its path, the sectors written since it went in (`writes`), the seconds
+  since the last write or the insertion (`idle`), and `busy` (the FDC has a command in progress).
+* `GET /disk/a`, `/disk/b`: the image as it is in memory now.
+
+### The floppy folder in the desktop app
+
+`src/main/floppy.ts`, `src/shared/floppy.ts`, `src/shared/fat12.ts`, `src/renderer/src/FloppyPanel.tsx`.
+
+* The user chooses a folder (`floppy.json` in the app's data folder keeps it). After the boot, when the emulator runs in
+  real time, the app builds a FAT12 image of the folder in the run folder (`floppy-b.img`) and puts it in drive B. Drive
+  A keeps the system disk. B holds system disk 2 until then, as the boot needs it.
+* On the floppy: `.edl` files (any name), and files of up to 100 KB whose name is an 8.3 name already, so that what the
+  editor saved there (`SU1.SS1`) comes back. EDLs first, then by name, while they fit. A long name gets the letters and
+  digits of its name, six at most as the editor's own, and a number at the end when two would be the same: `Night News.edl` is
+  `NIGHTN.EDL`, and a second `My Show...` is `MYSHO1.EDL`.
+* The image has a new volume serial number each time. After the insert the app reads the image back from the emulator
+  and checks that it is the one it made.
+* Each second the app reads `GET /disks`. When the editor has written and then nothing for 1.5 s, the app reads the image
+  (`GET /disk/b`), parses its FAT12 and compares it with what it held after the last time: new and changed files are
+  written to the folder (a new file under its 8.3 name, a changed one over the file it came from), files that are gone go
+  to the system's trash (`shell.trashItem`). A save that replaces a file thus gives the new file and the old one as
+  `NAME_A@.EDL`. A floppy without the serial number (another disk, or one the editor formatted) is never compared.
+* Before an insert, an eject, a new folder and the emulator's stop, the app waits for the writes to settle and copies
+  them out first.
+* The folder is watched (`fs.watch`). Files that are new or changed since the insert are marked in the panel, and
+  **Refresh** builds the image again and puts it in. That is a disk change for the editor, as a new floppy.
+* `desktop/test/floppy.test.ts` checks the image layout, names, files in pieces, what goes on the floppy and what changed.
+  `scripts/headless/floppy.mjs` (`npm run test:floppy`, under `xvfb-run -a` on Linux) runs the app: it saves an EDL from the
+  editor through its keys and finds it in the folder, puts a CMX 3600 file in the folder, presses Refresh, loads it through
+  LOAD EDL, saves it again and compares the edits, then ejects.
 
 ## Packages
 

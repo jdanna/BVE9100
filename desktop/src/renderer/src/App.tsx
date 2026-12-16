@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import type { DecklinkState, EmulatorState, KeyboardKind, Mixer, Project, Section, Settings } from '@shared/types'
+import type { DecklinkState, EmulatorState, FloppyState, KeyboardKind, Mixer, Project, Section, Settings } from '@shared/types'
 import DecklinkOutput, { DecklinkButton } from './DecklinkOutput'
 import { decklinkFeed } from './decklinkFeed'
 import { MixerLink } from './mixerLink'
 import ExportTape from './ExportTape'
+import FloppyPanel, { FloppyButton } from './FloppyPanel'
 import MixerPanel from './MixerPanel'
 import Players from './Players'
 import { program } from './program'
@@ -87,6 +88,8 @@ export default function App(): JSX.Element | null {
   const [exported, setExported] = useState('')
   const [decklink, setDecklink] = useState(NO_DECKLINK)
   const [decklinkForm, setDecklinkForm] = useState(false)
+  const [floppy, setFloppy] = useState<FloppyState | null>(null)
+  const [floppyOpen, setFloppyOpen] = useState(false)
   const frame = useRef<HTMLIFrameElement>(null)
   const logBody = useRef<HTMLDivElement>(null)
 
@@ -99,7 +102,9 @@ export default function App(): JSX.Element | null {
     api.loadSettings().then(setSettings)
     api.state().then(setState)
     api.decklink?.state().then(setDecklink)
+    api.floppy?.state().then(setFloppy)
     const off = [
+      api.floppy?.onState(setFloppy) ?? (() => undefined),
       api.decklink?.onState(setDecklink) ?? (() => undefined),
       api.onState(setState),
       api.onLog((added) => setLines((all) => [...all, ...added].slice(-MAX_LOG_LINES))),
@@ -226,6 +231,7 @@ export default function App(): JSX.Element | null {
       if (typeof bveKeyboardShape === 'number') setKeyboardShape(bveKeyboardShape)
       if (typeof bveSourceKeys === 'boolean') setSourceKeys(bveSourceKeys)
       if (typeof bvePalette === 'boolean') setPalette(bvePalette)
+      if (bvePalette === true) setFloppyOpen(false) // they take the same corner
       if (Array.isArray(bveGpi)) setGpi(bveGpi)
     }
     window.addEventListener('message', heard)
@@ -348,7 +354,12 @@ export default function App(): JSX.Element | null {
             <button className={ui.btnSmall} aria-pressed={palette} disabled={!pageOn} title="Edit the editor's colour palette" onClick={() => tellPage({ bvePalette: true })}>
               Palette
             </button>
+            {api.floppy && <FloppyButton state={floppy} open={floppyOpen} onToggle={() => {
+              if (!floppyOpen && palette) tellPage({ bvePalette: true }) // closes it: they take the same corner
+              setFloppyOpen(!floppyOpen)
+            }} />}
           </div>
+          {floppyOpen && floppy && <FloppyPanel state={floppy} onClose={() => setFloppyOpen(false)} onError={attempt} />}
           {stageOn && (live ? (
             <iframe ref={frame} className={styles.frame} style={{ maxWidth: editorWidth(sections.display, sections.keyboard ? keyboardShape : 0) }} title="Editor display and keyboard" src={api.editorUrl(state)} onLoad={showView} />
           ) : (
