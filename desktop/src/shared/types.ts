@@ -54,8 +54,10 @@ export interface Levels {
 export interface MixerSettings extends Levels {
   /** loudspeaker volume, 0-1; not recorded */
   monitor: number
-  /** the channels on the loudspeakers, left and right; not recorded */
-  pair: '1/2' | '3/4'
+  /** the channels on the loudspeakers, left and right: A1/A2, A3/A4, both added, or none; not recorded */
+  pairs?: [boolean, boolean]
+  /** the one pair on the loudspeakers, in settings and projects from before pairs */
+  pair?: '1/2' | '3/4'
 }
 
 /** A media file used as a deck's tape */

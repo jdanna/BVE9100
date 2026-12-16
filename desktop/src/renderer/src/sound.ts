@@ -1,5 +1,5 @@
 import { TONE_HZ, TONE_PEAK } from '@shared/bars'
-import { BARS_CROSSPOINT, CHANNELS, CROSSPOINT_PORTS, dbToGain, mixerProgress, stereoSide, STRAIGHT, trackGain } from '@shared/mix'
+import { BARS_CROSSPOINT, CHANNELS, CROSSPOINT_PORTS, dbToGain, mixerProgress, monitorPairs, stereoSide, STRAIGHT, trackGain } from '@shared/mix'
 import type { AudioBus, Mixer, MixerSettings } from '@shared/types'
 
 const SMOOTH = 0.008 // seconds; changes glide this fast instead of clicking
@@ -160,7 +160,8 @@ class Sound {
     for (let channel = 0; channel < CHANNELS; channel++) {
       this.glide(this.faders[channel].gain, settings.mute[channel] ? 0 : dbToGain(settings.fader[channel]))
     }
-    for (const pair of Object.values(this.pairs)) pair.forEach((on, channel) => this.glide(on.gain, (channel < 2) === (settings.pair === '1/2') ? 1 : 0))
+    const pairs = monitorPairs(settings)
+    for (const pair of Object.values(this.pairs)) pair.forEach((on, channel) => this.glide(on.gain, pairs[channel < 2 ? 0 : 1] ? 1 : 0))
     this.glide(this.monitor.gain, settings.monitor ** 2)
   }
 

@@ -1,4 +1,4 @@
-import type { AudioBus, Mixer, Ramp } from './types'
+import type { AudioBus, Mixer, MixerSettings, Ramp } from './types'
 
 // How the program is put together from the decks: the same rules for the live mix and for the tape.
 
@@ -54,3 +54,8 @@ export function rampNow({ now, to, frames }: Ramp, age: number): number {
 export const progressNow = (progress: number, frames: number, age: number): number => Math.min(1, progress + (age * 0.03) / 1.001 / Math.max(1, frames))
 
 export const mixerProgress = (mixer: Mixer): number => (mixer.in_transition ? mixer.progress : 0)
+
+/** Which pairs are on the loudspeakers: A1/A2, A3/A4 */
+export function monitorPairs(settings: MixerSettings): [boolean, boolean] {
+  return settings.pairs ?? [settings.pair !== '3/4', settings.pair === '3/4']
+}

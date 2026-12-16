@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
-import { CHANNELS, CROSSPOINT_NAMES, CROSSPOINT_PORTS, FADER_MAX, FADER_OFF, routed, STRAIGHT, toggleRoute } from '@shared/mix'
+import { CHANNELS, CROSSPOINT_NAMES, CROSSPOINT_PORTS, FADER_MAX, FADER_OFF, monitorPairs, routed, STRAIGHT, toggleRoute } from '@shared/mix'
 import type { EmulatorState, Mixer, MixerSettings, Tape } from '@shared/types'
 import Help, { Numbers } from './Help'
 import { sound } from './sound'
@@ -158,9 +158,13 @@ export default function MixerPanel({ state, settings, tapes, onChange }: Props):
             </div>
             <span className={styles.value}>{Math.round(settings.monitor * 100)}%</span>
             <span className={styles.pair} role="group" aria-label="Monitor channels">
-              {(['1/2', '3/4'] as const).map((pair) => (
-                <button key={pair} aria-pressed={settings.pair === pair} aria-label={`Monitor A${pair.replace('/', ' and A')}`} title={`A${pair.replace('/', ' left, A')} right; not recorded`}
-                  onClick={() => onChange((s) => ({ ...s, pair }))}>{pair}</button>
+              {(['1/2', '3/4'] as const).map((pair, index) => (
+                <button key={pair} aria-pressed={monitorPairs(settings)[index]} aria-label={`Monitor A${pair.replace('/', ' and A')}`} title={`A${pair.replace('/', ' left, A')} right, on or off; with both on they add; not recorded`}
+                  onClick={() => onChange(({ pair: _, ...s }) => {
+                    const pairs = monitorPairs(s)
+                    pairs[index] = !pairs[index]
+                    return { ...s, pairs }
+                  })}>{pair}</button>
               ))}
             </span>
           </div>
