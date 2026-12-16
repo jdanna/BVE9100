@@ -4,6 +4,8 @@
 
 Load a video on P1, P2 or P3. The timecode under a player is that of its first picture. Change it to match your source.
 
+When you load a video, the app gives that player's reel the first 6 letters and digits of the file name, in capitals, without the extension. For example, `tone_01.mp4` becomes reel `TONE01`. The app types it on the editor, as REEL does: the source key, REEL, the name, ENTER and RET. Then it selects the source that you had before. It does not do this while a deck records or edits.
+
 A deck with a video goes no further than 10 seconds before the video's first picture and 10 seconds after its last, as a tape has two ends. Play, FF, REW and the search dial stop there, and GO TO and a cue to a point further out go to that end. An edit whose pre-roll would start before it has a shorter pre-roll, and the deck still reaches its in point on time. A deck that runs past the end in an edit shows the last picture until the edit ends. The recorder R has no such ends.
 
 Everything is NTSC: 720x486, 29.97 frames a second, interlaced, lower field first. All monitors show that frame at 4:3. A video keeps its true shape, also when its pixels are square, as in HD.

@@ -9,7 +9,7 @@ import LiveSource from './LiveSource'
 import { platform } from './platform'
 import { reels, type Reel } from './reels'
 import Scrub from './Scrub'
-import { isSelected, select, type Source } from './select'
+import { isSelected, nameReel, select, type Source } from './select'
 import { sound } from './sound'
 import styles from './Monitor.module.css'
 import Transport from './Transport'
@@ -128,6 +128,8 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
   const latestKey = useRef(key)
   latestKey.current = key
   const latest = useRef({ tape, onTape })
+  const latestState = useRef(state)
+  latestState.current = state
   latest.current = { tape, onTape }
   const preview = (original = url): void => {
     if (!key || making !== null) return
@@ -249,7 +251,9 @@ function Player({ choice, hidden, centerCut, onCenterCut, role, port, state, tap
   }, [state.ready, !!deck, limits])
 
   const load = (media: Media | null): void => {
-    if (media) onTape({ key: media.key, name: media.name, start: FIRST_FRAME, tracks: media.tracks, fit: centerCut ? 'centercut' : 'letterbox' })
+    if (!media) return
+    onTape({ key: media.key, name: media.name, start: FIRST_FRAME, tracks: media.tracks, fit: centerCut ? 'centercut' : 'letterbox' })
+    nameReel(latestState.current, role, media.name).catch(() => undefined)
   }
   const choose = (from: Promise<Media | null>): void => {
     setError('')
