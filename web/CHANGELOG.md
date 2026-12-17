@@ -1,6 +1,8 @@
 ## 1.5.1
-- Desktop: the Blackmagic Speed Editor as a second keyboard (USB): source and deck keys, CUT, DISS, KEY, MARK IN and OUT, BS, FS and PREVIEW, and its jog wheel as the search dial in SHTL, JOG and DMC
+- Desktop: the Blackmagic DaVinci Resolve Speed Editor as a second keyboard, by USB, on Mac, Windows and Linux: source and deck keys, CUT, DISS, KEY, MARK IN and OUT, BS, FS and PREVIEW
+- Desktop: the Speed Editor's jog wheel is the search dial in SHTL, JOG and DMC, and its lamps show the selected source and the dial's mode
 - Desktop: a map of the Speed Editor's keys, in a picture of it: drag a key of the editor's keyboard onto one of its keys
+- Desktop: the Speed Editor is not in the browser version
 - AX1 and BLK are silent on the mixer: selecting them after AX2 no longer keeps the tone, and after a deck no longer keeps its sound
 
 ## 1.5.0
