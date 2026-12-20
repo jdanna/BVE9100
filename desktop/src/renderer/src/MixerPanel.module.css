@@ -19,13 +19,18 @@
   background: linear-gradient(to right, transparent 9px, #000 9px 14px, #555 14px 15px, transparent 15px); }
 .fader:active { cursor: grabbing; }
 .fader:focus-visible { outline: 1px solid var(--color-accent); }
-/* a ridged cap with a line across the middle to read the scale by */
-.fader::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: var(--cap); border-radius: 2px; box-shadow: 0 5px 6px #000000b0, 0 0 0 1px #00000090;
-  background:
+/* a ridged cap with a line across the middle to read the scale by. Chromium and Safari draw it as ::-webkit-slider-thumb,
+   Firefox as ::-moz-range-thumb; the two must be separate rules, as a browser drops a rule with a selector it does not know */
+.fader {
+  --cap-look:
     linear-gradient(transparent calc(50% - 1px), var(--mark) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)),
     linear-gradient(to right, #00000080, transparent 3px calc(100% - 3px), #00000080),
     linear-gradient(#ffffff40, transparent 5px, transparent calc(50% - 5px), #00000060 calc(50% - 1px), #ffffff30 calc(50% + 1px), transparent calc(50% + 6px), #00000070),
-    repeating-linear-gradient(var(--ridge) 0 1px, var(--body) 1px 3px, var(--groove) 3px 4px); }
+    repeating-linear-gradient(var(--ridge) 0 1px, var(--body) 1px 3px, var(--groove) 3px 4px);
+}
+.fader::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: var(--cap); border-radius: 2px; box-shadow: 0 5px 6px #000000b0, 0 0 0 1px #00000090; background: var(--cap-look); }
+.fader::-moz-range-thumb { width: 24px; height: var(--cap); border: 0; border-radius: 2px; box-shadow: 0 5px 6px #000000b0, 0 0 0 1px #00000090; background: var(--cap-look); }
+.fader::-moz-range-track, .fader::-moz-range-progress { background: transparent; }
 .master { composes: fader; --ridge: #ff9a80; --body: #e0452c; --groove: #a32a17; }
 .meter { position: relative; margin-left: 2px; width: 5px; border-radius: 2px; background: var(--color-well); overflow: hidden; }
 .bar { width: 100%; height: 100%; clip-path: inset(100% 0 0 0); background: linear-gradient(to top, var(--color-success) 0 67%, var(--color-warning) 85%, var(--color-error) 97%); }
