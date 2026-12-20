@@ -2,6 +2,7 @@
 # takes a picture of it. The packages and pictures are the run's artifacts.
 # It runs only when someone starts it on main: Actions > Run workflow, or `gh workflow run package.yml --ref main`. Add
 # `-f release=true` to also tag the version and publish its release, after every job passes. A push starts nothing.
+# The release page shows the version's section of web/CHANGELOG.md (scripts/release-notes.mjs): write it before the run.
 # Always use main: a run can read the caches of main and of its own branch or tag only, so main's stay warm for the next one.
 # Every build step is an npm script, the same that a local build runs (docs/development.md).
 # ffmpeg takes most of the time and is cached.
@@ -43,6 +44,8 @@ jobs:
           if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
             echo "::error::v$version exists already: change the version in desktop/package.json"; exit 1
           fi
+          # The release page shows the version's section of web/CHANGELOG.md
+          node scripts/release-notes.mjs "$version" > /dev/null || { echo "::error::web/CHANGELOG.md has no section for $version"; exit 1; }
 
   package:
     needs: version
@@ -177,9 +180,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # For scripts/release-notes.mjs and web/CHANGELOG.md
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: packages }
-      # Makes the tag too, on the commit that was built
+      # Makes the tag too, on the commit that was built. The page shows the downloads and the version's changelog section.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -192,5 +197,8 @@ jobs:
             while read -r f; do files+=("$f"); done <<< "$found"
           done
           printf '%s\n' "${files[@]}"
+          previous=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2> /dev/null || true)
+          node scripts/release-notes.mjs "$VERSION" "$previous" "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "BVE-9100 $VERSION" --generate-notes "${files[@]}"
+            --title "BVE-9100 $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${files[@]}"
