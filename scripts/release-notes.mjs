@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Writes the text of a release's page to stdout: the downloads, the first start, the version's section of web/CHANGELOG.md
-// as "New", the ffmpeg note and a link to the full changes. The release job of .github/workflows/package.yml uses it, and
+// as "New", and a link to the full changes. The release job of .github/workflows/package.yml uses it, and
 // its version job runs it first, so a version with no changelog section stops before the builds.
 //   node scripts/release-notes.mjs VERSION [PREVIOUS_TAG] [OWNER/REPO]
 // Without PREVIOUS_TAG or OWNER/REPO, there is no link to the full changes.
@@ -29,12 +29,9 @@ if (!changes) {
   process.exit(1)
 }
 
-const ffmpeg = /^FFMPEG_TAG=n(\S+)/m.exec(readFileSync(resolve(ROOT, 'scripts/build-ffmpeg.sh'), 'utf8'))?.[1] ?? ''
 const file = (target) => `BVE-9100-${version}-${target}`
 
-const notes = `One download for each system: an installer for Windows, a disk image for the Mac, and an AppImage or a .deb for Linux.
-
-## Download
+const notes = `## Download
 
 | | |
 |---|---|
@@ -50,10 +47,6 @@ The apps are not signed by Apple or Microsoft, so the first start needs your per
 ## New
 
 ${changes}
-
-## ffmpeg
-
-The apps contain ffmpeg${ffmpeg ? ` ${ffmpeg}` : ''} as a separate program: under the LGPL on the Mac, and with x264 under the GPL on Windows and Linux. They are built from unchanged sources by \`scripts/build-ffmpeg.sh\` in this repository, which names the exact versions.
 ${previous && repo ? `\n**Full Changelog**: https://github.com/${repo}/compare/${previous}...v${version}\n` : ''}`
 
 process.stdout.write(notes)
