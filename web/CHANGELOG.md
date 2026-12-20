@@ -1,3 +1,6 @@
+## 1.5.2
+- Added gang to fader pairs
+
 ## 1.5.1
 - Desktop: the Blackmagic DaVinci Resolve Speed Editor as a second keyboard, by USB, on Mac, Windows and Linux: source and deck keys, CUT, DISS, KEY, MARK IN and OUT, BS, FS and PREVIEW
 - Desktop: the Speed Editor's jog wheel is the search dial in SHTL, JOG and DMC, and its lamps show the selected source and the dial's mode
