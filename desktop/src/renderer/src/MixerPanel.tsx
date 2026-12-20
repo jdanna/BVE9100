@@ -51,8 +51,19 @@ export default function MixerPanel({ state, settings, tapes, onChange }: Props):
     return () => cancelAnimationFrame(frame)
   }, [])
 
+  // A ganged pair (A1/A2, A3/A4) takes each change on both of its channels
+  const together = (s: MixerSettings, a: number, b: number): boolean => !!s.gang?.[a >> 1] && a >> 1 === b >> 1
   const setAt = (what: 'fader' | 'mute', channel: number, value: number | boolean): void =>
-    onChange((s) => ({ ...s, [what]: (s[what] as (number | boolean)[]).map((old, i) => (i === channel ? value : old)) }))
+    onChange((s) => ({ ...s, [what]: (s[what] as (number | boolean)[]).map((old, i) => (i === channel || together(s, channel, i) ? value : old)) }))
+  // Ganging a pair gives its right channel the left one's level and mute, so the two start together
+  const setGang = (pair: number, on: boolean): void =>
+    onChange((s) => {
+      const gang = [0, 1].map((p) => (p === pair ? on : !!s.gang?.[p]))
+      if (!on) return { ...s, gang }
+      const left = pair * 2
+      const follow = <T,>(values: T[]): T[] => values.map((v, i) => (i === left + 1 ? values[left] : v))
+      return { ...s, gang, fader: follow(s.fader), mute: follow(s.mute) }
+    })
   const meter = (index: number, label: string): JSX.Element => (
     <div className={styles.meter} title={label}>
       <div ref={(element) => void (bars.current[index] = element)} className={styles.bar} data-meter={label} />
@@ -130,6 +141,7 @@ export default function MixerPanel({ state, settings, tapes, onChange }: Props):
             </div>
             <span className={styles.value} />
             <span className={styles.mute}>&nbsp;</span>
+            <span className={styles.gangRow} />
           </div>
           {NUMBERS.map((channel) => {
             const name = `A${channel + 1}`
@@ -145,6 +157,17 @@ export default function MixerPanel({ state, settings, tapes, onChange }: Props):
                 </div>
                 <span className={styles.value}>{dbText(settings.fader[channel])}</span>
                 <button className={settings.mute[channel] ? styles.muted : styles.mute} aria-pressed={settings.mute[channel]} aria-label={`Mute ${name}`} onClick={() => setAt('mute', channel, !settings.mute[channel])}>Mute</button>
+                <span className={styles.gangRow}>
+                  {/* one switch for each pair, across the line between its two strips */}
+                  {channel % 2 === 0 && (() => {
+                    const pair = channel >> 1
+                    const on = !!settings.gang?.[pair]
+                    return (
+                      <button className={on ? styles.ganged : styles.gang} aria-pressed={on} aria-label={`Gang A${channel + 1} and A${channel + 2}`}
+                        title={`Gang A${channel + 1} and A${channel + 2}: their faders and mutes move together`} onClick={() => setGang(pair, !on)}>Gang</button>
+                    )
+                  })()}
+                </span>
               </div>
             )
           })}
@@ -162,6 +185,7 @@ export default function MixerPanel({ state, settings, tapes, onChange }: Props):
               title="A1-A4 on the loudspeakers: the editor's monitor keys A1-A4 set them. A1 and A3 are left, A2 and A4 right. Not recorded">
               {heard.map((on, channel) => <i key={channel} data-on={on || undefined} />)}
             </span>
+            <span className={styles.gangRow} />
           </div>
         </div>
       </div>

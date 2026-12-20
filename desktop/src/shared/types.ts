@@ -102,6 +102,8 @@ export interface Levels {
 export interface MixerSettings extends Levels {
   /** loudspeaker volume, 0-1; not recorded */
   monitor: number
+  /** the gang switches of A1/A2 and A3/A4: a ganged pair moves and mutes together. Only the panel uses them. */
+  gang?: boolean[]
 }
 
 /** A media file used as a deck's tape */

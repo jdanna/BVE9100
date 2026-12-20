@@ -74,6 +74,15 @@ At the first STOR ED of an edit's events, the switcher keeps its panel: M/E 1 an
 - Without a kept panel, PVW holds R until a source number sets it.
 - After the edit, the panel stays as the events left it.
 
+### Gang Switches
+
+The **Gang** switch under A1 and A2 joins those two faders, and the switch under A3 and A4 joins the other two. Use them for stereo pairs.
+
+- A ganged pair moves together. Drag either fader, and both take its level. **Mute** and a double-click on a fader also work on both.
+- When you turn a gang on, the right channel takes the level and mute of the left channel.
+- When you turn a gang off, the faders stay where they are and then move apart.
+- The app keeps the gang switches with the mixer and in a project. They do not go to the emulator or to remote control.
+
 ## AX1 and AX2
 
 **AX2** is SMPTE color bars, with 1 kHz tone at -20 dBFS on all four tracks.
