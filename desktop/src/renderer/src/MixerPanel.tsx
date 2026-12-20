@@ -164,7 +164,10 @@ export default function MixerPanel({ state, settings, tapes, onChange }: Props):
                     const on = !!settings.gang?.[pair]
                     return (
                       <button className={on ? styles.ganged : styles.gang} aria-pressed={on} aria-label={`Gang A${channel + 1} and A${channel + 2}`}
-                        title={`Gang A${channel + 1} and A${channel + 2}: their faders and mutes move together`} onClick={() => setGang(pair, !on)}>Gang</button>
+                        title={`Gang A${channel + 1} and A${channel + 2}: their faders and mutes move together`} onClick={() => setGang(pair, !on)}>
+                        {/* two links of a chain, across the line between the strips */}
+                        <svg viewBox="0 0 26 12" aria-hidden><rect x="1.5" y="1.5" width="13" height="9" rx="4.5" /><rect x="11.5" y="1.5" width="13" height="9" rx="4.5" /></svg>
+                      </button>
                     )
                   })()}
                 </span>

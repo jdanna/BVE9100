@@ -39,9 +39,13 @@
 /* the gang switches: a row under the mutes in every column, so the faders stay level, with a switch across each pair */
 .strip { position: relative; }
 .gangRow { position: relative; align-self: stretch; height: 16px; flex: none; }
-.gang { position: absolute; right: 0; top: 0; transform: translateX(50%); z-index: 1; width: 44px; height: 16px; padding: 0; border: 1px solid #666; border-radius: var(--radius-sm);
-  background: #1e1e1e; font-size: var(--font-size-xs); line-height: 14px; color: var(--color-text-label); }
-.ganged { composes: gang; background: var(--color-warning); border-color: var(--color-warning); color: #000; }
+.gang { position: absolute; right: 0; top: 0; transform: translateX(50%); z-index: 1; display: flex; align-items: center; justify-content: center; width: 32px; height: 16px; padding: 0;
+  border: none; background: none; color: #8a8a8a; cursor: pointer; }
+.gang svg { width: 26px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; }
+.gang:hover { color: #b0b0b0; }
+.gang:focus-visible { outline: 1px solid var(--color-accent); }
+.ganged { composes: gang; color: var(--color-success); }
+.ganged:hover { color: var(--color-success); filter: brightness(1.2); }
 
 .heard { display: flex; align-items: center; gap: 3px; padding: 0 2px; }
 /* as the lamps on the editor's keys */
